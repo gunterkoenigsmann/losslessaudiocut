@@ -1,11 +1,8 @@
 [package]
 name = "lac-core"
 description = "Core data model of losslessaudiocut: time base, packets, edit lists, cut planning."
-# Its own version, not the application's (docs/crates-io.md): 0.x while
-# the API still changes with the application's features. A PR that changes
-# what this crate publishes bumps it; CI (packaging/crates-io.sh check)
-# says when and cargo-semver-checks how much.
-version = "0.1.0"
+# The application's version (docs/crates-io.md, "Versions").
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true

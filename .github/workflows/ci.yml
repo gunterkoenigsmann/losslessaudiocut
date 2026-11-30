@@ -39,8 +39,8 @@ jobs:
   # docs/crates-io.md): their metadata and versions are consistent,
   # `cargo publish --dry-run` builds each from its packaged sources (so a
   # release tag cannot fail on crates.io for a reason a PR could have
-  # shown), and a PR that changes a published crate bumps its version by
-  # enough for cargo-semver-checks. Also builds them with their declared
+  # shown), and cargo-semver-checks warns about breaking API changes,
+  # which need a major release. Also builds them with their declared
   # minimum Rust version.
   crates-io:
     name: crates.io dry run

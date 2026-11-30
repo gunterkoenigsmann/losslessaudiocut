@@ -10,7 +10,7 @@ The cutting engine of losslessaudiocut is published on
 
 ```toml
 [dependencies]
-lac-container = "0.1"
+lac-container = "1.2"
 ```
 
 Both are pure Rust and need no system library, so they build anywhere
@@ -41,24 +41,31 @@ The other crates are marked `publish = false`:
 
 ## Versions
 
-The two crates have versions of their own, independent of the
-application's: `0.x` while their API still changes together with the
-application's features, so that a changed function signature does not force
-losslessaudiocut 2.0. Cargo treats `0.1.x -> 0.2.0` as a breaking change
-and `0.1.0 -> 0.1.1` as compatible.
+The two crates carry the application's version (decided by Gunter,
+2026-11-30): losslessaudiocut 1.3.0 publishes `lac-core` 1.3.0 and
+`lac-container` 1.3.0, and `lac-container` depends on exactly the
+`lac-core` of its release (`=1.3.0`). One version number everywhere, and
+nothing to bump in ordinary PRs.
 
-A version on crates.io can never be replaced, so the rules are:
+Cargo reads versions as semver: `^1.2` accepts 1.3.0 but not 2.0.0. So:
 
-- A PR that changes what a crate would publish (its sources, README or
-  LICENSE) bumps its `version` once it has been published, in its
-  `Cargo.toml` **and** in `[workspace.dependencies]` of the root
-  `Cargo.toml`. One bump per release is enough: a second PR before the
-  next release keeps the already-bumped, not yet published version.
-- Breaking API changes need a minor bump while at `0.x` (`0.1.3 ->
-  0.2.0`), additions or fixes a patch bump. `cargo-semver-checks` decides
-  in CI.
-- When `lac-core` is bumped, `lac-container`'s dependency on it changes
-  too, and so lac-container is bumped as well.
+- A release whose library API is not compatible with the previous one
+  (a removed or changed public function, type or field) has to be a
+  **major** release of losslessaudiocut. CI runs `cargo-semver-checks`
+  against the newest version on crates.io on every PR and adds a warning
+  ("Breaking API change in lac-core") to the run when a change breaks the
+  API. It does not fail the PR; whoever prepares the next release checks
+  the warnings of the merged PRs (or runs `cargo semver-checks -p lac-core
+  --release-type minor` and the same for lac-container) and picks the
+  version. Where it is easy, prefer additions over changes, e.g. a new
+  function next to the old one, or `#[non_exhaustive]` on new public enums
+  and structs.
+- The release PR sets `version` in `[workspace.package]` **and** the
+  `=X.Y.Z` of `lac-core` and `lac-container` in `[workspace.dependencies]`
+  of the root `Cargo.toml`.
+- Releases without library changes publish the unchanged crates under the
+  new number too, so that `lac-core` and `lac-container` 1.3.0 always
+  belong to losslessaudiocut 1.3.0.
 
 `packaging/crates-io.sh check` checks all of this, and CI runs it on every
 PR (job *crates.io dry run* in `.github/workflows/ci.yml`), together with a
@@ -69,8 +76,8 @@ build with the declared minimum Rust version (`rust-version`, 1.88).
 Pushing a release tag `vX.Y.Z` (`docs/release.md`) runs the `crates-io`
 job of `.github/workflows/release.yml` after the GitHub release is out. It
 runs `packaging/crates-io.sh publish`, which publishes each crate whose
-version is not on crates.io yet and skips the others; most application
-releases do not change the library. Pre-release tags (`v1.2.0-rc1`)
+version is not on crates.io yet and skips the others (when a release is
+re-run). Pre-release tags (`v1.2.0-rc1`)
 publish nothing.
 
 The job authenticates with crates.io's
