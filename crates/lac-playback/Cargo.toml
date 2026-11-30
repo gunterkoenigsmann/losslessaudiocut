@@ -5,6 +5,8 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
+# Not on crates.io: only lac-core and lac-container are (docs/crates-io.md).
+publish = false
 
 [features]
 default = ["device"]

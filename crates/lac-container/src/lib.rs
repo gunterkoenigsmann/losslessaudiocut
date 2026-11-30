@@ -681,3 +681,9 @@ pub enum ContainerError {
 
 /// Convenience alias for results of this crate.
 pub type Result<T> = std::result::Result<T, ContainerError>;
+
+/// Compiles and runs the examples in `README.md` (the crate's page on
+/// crates.io) as doctests, so that they cannot go stale.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

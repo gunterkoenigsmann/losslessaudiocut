@@ -82,6 +82,15 @@ lac-gui, lac-cli, lac-python  ->  lac-app  ->  lac-analysis, lac-peaks, lac-play
   code in `lac-container`. Never use FFmpeg's demuxers, muxers or stream copy
   for exporting; decoded PCM must never end up in an exported lossy file.
 
+## Published crates
+
+`lac-core` and `lac-container` are on crates.io with versions of their own
+(`docs/crates-io.md`). A PR that changes either of them bumps its version
+(in its `Cargo.toml` and in `[workspace.dependencies]`) unless the current
+version is not published yet; `packaging/crates-io.sh check` (CI job
+*crates.io dry run*) tells you, and cargo-semver-checks how much. Both
+must stay pure Rust without system libraries, with `rust-version` 1.88.
+
 ## Code conventions
 
 - **Documentation**: doxygen-style `///` comments on every public item, and

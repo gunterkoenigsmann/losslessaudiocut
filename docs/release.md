@@ -133,6 +133,10 @@ development version such as `0.1.0-dev.20261104.b46df06`.
 5. The same tag publishes the Python package to PyPI (`python.yml`, version
    `X.Y.Z`, or `X.Y.ZrcN` for a `-rcN` tag); see
    [`python.md`](python.md) for the one-time PyPI setup.
+6. And it publishes new versions of the library crates `lac-core` and
+   `lac-container` on crates.io (not for pre-releases). Their versions are
+   their own and were bumped by the PRs that changed them; see
+   [`crates-io.md`](crates-io.md), also for the one-time setup.
 
 ## Unsigned packages
 
