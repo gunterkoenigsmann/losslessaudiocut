@@ -122,6 +122,20 @@ def test_lossy_cut_is_widened_never_shortened(tmp_path: Path) -> None:
     assert got.data == lac.decode(MP3, f"@{k.start}..@{k.end}").data
 
 
+def test_audio_only_cut_of_a_video(tmp_path: Path) -> None:
+    video = FIXTURES / "video_h264_aac.mp4"
+    both = tmp_path / "cut.mp4"
+    sound = tmp_path / "cut.m4a"
+    lac.cut(video, both, keep=(0.25, 1.75))
+    r = lac.cut(video, sound, keep=(0.25, 1.75), audio_only=True)
+    assert lac.info(both).video is not None
+    assert lac.info(sound).video is None
+    # A single range of AAC in MP4 is sample-exact, also without keyframes.
+    assert r.exact
+    (k,) = r.kept
+    assert lac.decode(sound).data == lac.decode(video, f"@{k.start}..@{k.end}").data
+
+
 def test_tags_are_set_and_removed(tmp_path: Path) -> None:
     src, a, b = tmp_path / "in.flac", tmp_path / "a.flac", tmp_path / "b.flac"
     shutil.copy(FLAC, src)

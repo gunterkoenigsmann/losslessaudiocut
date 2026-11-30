@@ -78,8 +78,9 @@ use lac_app::context_menu::{self, Effect, Entry, RightPress};
 use lac_app::control_surface::{self, Command as SurfaceCommand};
 use lac_app::detail::{Detail, DetailLoader};
 use lac_app::editor::{Editor, Edits};
-use lac_app::export_job::{ExportJob, default_output, describe_outcomes, track_tasks};
-use lac_app::format_samples;
+use lac_app::export_job::{
+    ExportJob, audio_output, default_output, describe_outcomes, track_tasks,
+};
 use lac_app::hover;
 use lac_app::i18n::{n_, tr, tr_menu, trf};
 use lac_app::launch::GuiArgs;
@@ -97,6 +98,7 @@ use lac_app::thumbnails::{ThumbnailLoader, strip_layout, thumbnail_width};
 use lac_app::track_list::Bound;
 use lac_app::video::{Image, Output, VideoLoader};
 use lac_app::waveform::{DrawMode, WaveformView};
+use lac_app::{Streams, format_samples};
 use lac_core::{SamplePos, Tags};
 use lac_peaks::PeakSummary;
 use lac_playback::scrub::Scrubber;
@@ -128,6 +130,8 @@ const ID_CONTROL_SURFACE: Id = ID_HIGHEST + 41;
 /// Play > Next and Previous video frame: move the cursor by one picture.
 const ID_NEXT_FRAME: Id = ID_HIGHEST + 42;
 const ID_PREVIOUS_FRAME: Id = ID_HIGHEST + 43;
+/// File > Export audio only: the sound of a video, without its pictures.
+const ID_EXPORT_AUDIO: Id = ID_HIGHEST + 44;
 const ID_UNDO: Id = ID_HIGHEST + 7;
 const ID_REDO: Id = ID_HIGHEST + 8;
 const ID_DELETE: Id = ID_HIGHEST + 9;
@@ -1593,6 +1597,11 @@ fn menu_bar(options: Options) -> MenuBar {
             &tr_menu("Export &selection…\tCtrl+Alt+E"),
             &tr("Write what is kept of the selection to a new file, without re-encoding"),
         )
+        .append_item(
+            ID_EXPORT_AUDIO,
+            &tr_menu("Export &audio only…"),
+            &tr("Write the sound of the kept parts of a video to a new file, without the pictures and without re-encoding"),
+        )
         .append_separator()
         .append_item(
             ID_CLEAR_CACHE,
@@ -1894,7 +1903,9 @@ fn command(f: &Frame, panel: &Panel, state: &Rc<RefCell<State>>, id: Id, checked
         remember_recent(&f, &st.recent);
         return;
     } else if id == ID_EXPORT {
-        export(&f, state);
+        export(&f, state, Streams::All);
+    } else if id == ID_EXPORT_AUDIO {
+        export(&f, state, Streams::AudioOnly);
     } else if id == ID_SAVE_PROJECT || id == ID_SAVE_PROJECT_AS {
         save_project(&f, state, id == ID_SAVE_PROJECT_AS);
     } else if id == ID_EXPORT_SELECTION {
@@ -2463,8 +2474,12 @@ fn remember_recent(frame: &Frame, list: &RecentFiles) {
     }
 }
 
-/// File > Export: asks for the output file and starts writing it.
-fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
+/// File > Export: asks for the output file and starts writing it. With
+/// [`Streams::AudioOnly`] (File > Export audio only) it writes the sound
+/// of a video alone, e.g. as `.m4a`: the same cut as a video export,
+/// with joins as exact as for an audio file.
+fn export(frame: &Frame, state: &Rc<RefCell<State>>, streams: Streams) {
+    let audio_only = streams == Streams::AudioOnly;
     let (source, editor) = {
         let st = state.borrow();
         if st.export.is_some() {
@@ -2479,13 +2494,38 @@ fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
             }
         }
     };
+    if audio_only
+        && state
+            .borrow()
+            .video_loader
+            .as_ref()
+            .is_some_and(VideoLoader::has_no_video)
+    {
+        report(
+            frame,
+            &tr("this file has no video; File > Export writes its sound"),
+        );
+        return;
+    }
+    // The task as chosen, as audio only if asked for.
+    let streams_of = |t: lac_app::export_job::ExportTask| {
+        if audio_only { t.audio_only() } else { t }
+    };
     let source_dir = dir_of(&source);
     let (tasks, skipped) = if editor.splits().is_empty() {
         // One file: ask for its name.
+        let (message, default) = if audio_only {
+            (
+                tr("Export the sound of the kept parts"),
+                audio_output(&source),
+            )
+        } else {
+            (tr("Export the kept parts"), default_output(&source))
+        };
         let dialog = FileDialog::builder(frame)
-            .with_message(&tr("Export the kept parts"))
+            .with_message(&message)
             .with_default_dir(&source_dir)
-            .with_default_file(&file_name_of(&default_output(&source)))
+            .with_default_file(&file_name_of(&default))
             .with_style(FileDialogStyle::Save | FileDialogStyle::OverwritePrompt)
             .build();
         if dialog.show_modal() != ID_OK {
@@ -2494,10 +2534,11 @@ fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
         let Some(output) = dialog.get_path().map(PathBuf::from) else {
             return;
         };
-        (
-            vec![lac_app::export_job::single_task(&editor, output)],
-            Vec::new(),
-        )
+        // The name as chosen: `single_task(..).audio_only()` would change
+        // its extension.
+        let mut task = lac_app::export_job::single_task(&editor, output);
+        task.streams = streams;
+        (vec![task], Vec::new())
     } else {
         // One file per track: ask for the folder, the names follow from
         // the track numbers and names.
@@ -2514,6 +2555,7 @@ fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
             return;
         };
         let (tasks, skipped) = track_tasks(&editor, &source, &dir);
+        let tasks: Vec<_> = tasks.into_iter().map(streams_of).collect();
         let existing = tasks.iter().filter(|t| t.output.exists()).count();
         if existing > 0 {
             let ask = MessageDialog::builder(
@@ -4207,6 +4249,7 @@ mod tests {
             ID_CLEAR_CACHE,
             ID_EXPORT,
             ID_EXPORT_SELECTION,
+            ID_EXPORT_AUDIO,
             ID_SAVE_PROJECT,
             ID_SAVE_PROJECT_AS,
             ID_MOVE_UP,

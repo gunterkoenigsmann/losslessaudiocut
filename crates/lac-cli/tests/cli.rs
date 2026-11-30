@@ -204,6 +204,78 @@ fn videos_are_cut_with_their_pictures() {
     assert!(!text.contains("warning"), "{text}");
 }
 
+/// `--audio-output` writes a video and an audio-only version of the same
+/// cut in one go; `--audio-only` writes just the sound. The audio-only
+/// files have no video track and are sample-exact (no keyframes to
+/// snap the join to).
+#[test]
+fn videos_are_also_cut_to_audio_only_files() {
+    let d = temp_dir("audio-only");
+    let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../lac-container/tests/fixtures/video_h264_aac.mp4");
+    let video = d.join("out.mp4");
+    let sound = d.join("out.m4a");
+    let out = lac()
+        .arg("cut")
+        .arg(&input)
+        .arg("-o")
+        .arg(&video)
+        .arg("--audio-output")
+        .arg(&sound)
+        .args(["--keep", "0.25..1.75"])
+        .output()
+        .expect("run lac");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains("(audio only)"), "{text}");
+    let info = |f: &std::path::Path| {
+        let o = lac().arg("info").arg(f).output().expect("run lac");
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    assert!(info(&video).contains("video:"), "{}", info(&video));
+    let a = info(&sound);
+    assert!(!a.contains("video:"), "{a}");
+    assert!(a.contains("length:      0:01.500"), "{a}");
+    assert!(!a.contains("warning"), "{a}");
+
+    // Only the sound, with a join that needs no keyframe.
+    let only = d.join("only.m4a");
+    let out = lac()
+        .arg("cut")
+        .arg(&input)
+        .arg("-o")
+        .arg(&only)
+        .arg("--audio-only")
+        .args(["--delete", "0.6..1.2"])
+        .output()
+        .expect("run lac");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let a = info(&only);
+    assert!(!a.contains("video:"), "{a}");
+    assert!(!a.contains("warning"), "{a}");
+
+    // Both outputs the same file: refused before anything is written.
+    let out = lac()
+        .arg("cut")
+        .arg(&input)
+        .arg("-o")
+        .arg(d.join("same.mp4"))
+        .arg("--audio-output")
+        .arg(d.join("same.mp4"))
+        .output()
+        .expect("run lac");
+    assert!(!out.status.success());
+    assert!(!d.join("same.mp4").exists());
+}
+
 #[test]
 fn tags_are_set_and_shown() {
     let d = temp_dir("tags");

@@ -26,6 +26,7 @@ use std::io::Cursor;
 use std::ops::Range;
 
 use common::{ffmpeg_decode, fixture, temp_file};
+use lac_container::Container;
 use lac_container::mkv::MkvFile;
 use lac_core::{CutPlan, EditList, SourceId, Tags, plan_cuts};
 use proptest::prelude::*;
@@ -329,6 +330,40 @@ fn single_range_is_sample_exact() {
             let out = write(&src, &f, &p);
             assert_packets_copied(&src, &out, &p);
             assert_decodes_like_source(name, &src, &out, &p);
+        }
+    }
+}
+
+/// Videos with Opus sound (see `tests/mkv_video.rs`).
+const VIDEO_FIXTURES: [&str; 3] = [
+    "video_h264_opus.mkv",
+    "video_hevc_opus.mkv",
+    "video_av1_opus.webm",
+];
+
+/// The audio-only export of a video ([`Container::plan_audio`]) is a file
+/// of the same DocType without the video track, with the sound of an
+/// audio file's cut: sample-exact at its ends (a video export starts at
+/// the keyframe before the start instead), joins not moved to keyframes.
+#[test]
+fn audio_only_cuts_of_videos_drop_the_video() {
+    for name in VIDEO_FIXTURES {
+        let src = fixture(name);
+        let f = open(&src);
+        assert!(f.video().is_some(), "{name}: fixture without video");
+        let len = f.index().total_samples();
+        let single = len / 7..len * 5 / 6;
+        let p = Container::plan_audio(&f, std::slice::from_ref(&single)).expect("plan");
+        assert!(p.iter().all(|p| p.video.is_none()), "{name}");
+        assert!(p[0].is_exact(&single), "{name}: {single:?} {p:?}");
+        let joined = [0..len / 3, len / 2..len];
+        let q = Container::plan_audio(&f, &joined).expect("plan");
+        assert_eq!(q.len(), 2, "{name}: parts were merged");
+        for plans in [p, q] {
+            let out = write(&src, &f, &plans);
+            let o = assert_packets_copied(&src, &out, &plans);
+            assert!(o.video().is_none(), "{name}: the export has video");
+            assert_decodes_like_source(name, &src, &out, &plans);
         }
     }
 }

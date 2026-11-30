@@ -203,7 +203,12 @@ A strip under the waveform shows the picture at each keyframe.
 Exports keep the video without re-encoding it: the file's start and end
 are exact to the frame, and where a part was deleted the video continues
 at the next keyframe, with the sound following it to within half an
-audio frame.
+audio frame. *File > Export audio only* writes the sound of the same cut
+alone (an MP4 or MOV becomes an `.m4a`, a Matroska an `.mka`), also
+without re-encoding and with joins as exact as for an audio file; export
+twice for a video and an audio-only version. On the command line,
+`lac cut video.mp4 -o short.mp4 --delete 0:10..0:20 --audio-output
+short.m4a` writes both in one go, `--audio-only` just the sound.
 
 A right click (or the menu key) opens a menu for the place clicked. In the
 selection it offers to make the selection a new track, to fit the track

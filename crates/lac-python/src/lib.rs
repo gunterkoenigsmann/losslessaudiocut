@@ -204,8 +204,10 @@ struct CutData {
 /// Exactly one of `delete` and `keep` is used: `keep` if it is not empty.
 /// Both are lists of ranges in the CLI's syntax that refer to the source.
 /// `tags` are `(field, value)` pairs; an empty value removes the tag.
+/// With `audio_only`, a video's sound is written without its video track
+/// (see [`lac_app::Source::export_streams`]).
 #[pyfunction]
-#[pyo3(signature = (input, output, delete, keep, tags))]
+#[pyo3(signature = (input, output, delete, keep, tags, audio_only = false))]
 fn cut<'py>(
     py: Python<'py>,
     input: PathBuf,
@@ -213,6 +215,7 @@ fn cut<'py>(
     delete: Vec<String>,
     keep: Vec<String>,
     tags: Vec<(String, String)>,
+    audio_only: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
     if !delete.is_empty() && !keep.is_empty() {
         return Err(PyValueError::new_err(
@@ -230,7 +233,12 @@ fn cut<'py>(
             CutRequest::Keep(resolve(&src, &keep)?)
         };
         let new_tags = (!edits.is_empty()).then(|| edits.apply_to(src.tags()));
-        let kept = src.export(&request, new_tags.as_ref(), &output)?;
+        let streams = if audio_only {
+            lac_app::Streams::AudioOnly
+        } else {
+            lac_app::Streams::All
+        };
+        let kept = src.export_streams(&request, new_tags.as_ref(), &output, streams)?;
         Ok(CutData {
             sample_rate: src.info().sample_rate,
             kept,

@@ -315,6 +315,7 @@ def cut(
     delete: Sequence[TimeRange] | TimeRange | None = None,
     keep: Sequence[TimeRange] | TimeRange | None = None,
     tags: Mapping[str, str] | None = None,
+    audio_only: bool = False,
 ) -> CutResult:
     """Cuts ``input`` into ``output`` without re-encoding.
 
@@ -332,6 +333,13 @@ def cut(
     only at frame boundaries), the kept range is widened, never shortened;
     :attr:`CutResult.kept` says what the file contains.
 
+    With ``audio_only``, a video's sound is written alone: the same
+    container without the video track (name the output ``.m4a`` for an
+    MP4 or MOV), still without re-encoding. Joins then need not move to
+    keyframes, so they are as exact as for an audio file. Cutting the same
+    ranges once with and once without it gives a video and an audio-only
+    version of one cut.
+
     Raises :class:`ValueError` for malformed ranges or tags and ranges
     outside the file, :class:`Error` if reading or writing fails.
     """
@@ -340,7 +348,9 @@ def cut(
     if delete_ranges and keep_ranges:
         raise ValueError("give either delete or keep, not both")
     tag_pairs = [(str(k), str(v)) for k, v in (tags or {}).items()]
-    d = _native.cut(os.fspath(input), os.fspath(output), delete_ranges, keep_ranges, tag_pairs)
+    d = _native.cut(
+        os.fspath(input), os.fspath(output), delete_ranges, keep_ranges, tag_pairs, audio_only
+    )
     rate = d["sample_rate"]
     return CutResult(
         output=os.fspath(output),
