@@ -44,6 +44,16 @@ the package for your system from the
 [releases page](https://github.com/gunterkoenigsmann/losslessaudiocut/releases);
 see [`docs/release.md`](docs/release.md) for what each contains.
 
+As a Rust library: the format-independent data model and cut planning
+(`lac-core`) and the demuxers and muxers (`lac-container`) are on
+crates.io. They are pure Rust; decoding to PCM is not part of them. See
+[`docs/crates-io.md`](docs/crates-io.md).
+
+```toml
+[dependencies]
+lac-container = "0.1"
+```
+
 ## GUI
 
 ```sh

@@ -42,11 +42,12 @@ confidence-threshold = 0.9
 # Several versions of one crate only cost build time, so they are
 # reported but do not fail the check.
 multiple-versions = "warn"
-# Not checked: cargo-deny counts our own versionless path dependencies
-# (lac-core = { path = ... }) as wildcards because the crates are not
-# marked `publish = false`, and `cargo publish` rejects real "*"
-# dependencies on crates.io anyway.
-wildcards = "allow"
+# No "*" versions. Versionless path dependencies between our own crates
+# are fine where the depending crate is not published (`publish = false`);
+# the published ones (lac-core, lac-container) need a version, which
+# `cargo publish` enforces as well (docs/crates-io.md).
+wildcards = "deny"
+allow-wildcard-paths = true
 
 [sources]
 # Only crates.io; a git dependency has to be added here deliberately.

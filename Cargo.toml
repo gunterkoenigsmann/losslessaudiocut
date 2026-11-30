@@ -7,10 +7,17 @@ version = "1.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/gunterkoenigsmann/losslessaudiocut"
+homepage = "https://github.com/gunterkoenigsmann/losslessaudiocut"
 
 [workspace.dependencies]
-lac-core = { path = "crates/lac-core" }
-lac-container = { path = "crates/lac-container" }
+# lac-core and lac-container are published on crates.io (docs/crates-io.md),
+# so a dependency on them needs a version next to the path: the path is used
+# inside the workspace, the version in the published manifest. It must equal
+# the crate's own `version` (`packaging/crates-io.sh check` fails
+# otherwise), so that a published lac-container never accepts a lac-core
+# older than the one it was built with; bump both together.
+lac-core = { path = "crates/lac-core", version = "0.1.0" }
+lac-container = { path = "crates/lac-container", version = "0.1.0" }
 # Without their default features (playback through the sound card), which
 # only the GUI turns on: the CLI and the Python package need no audio library.
 lac-app = { path = "crates/lac-app", default-features = false }

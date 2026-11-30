@@ -490,13 +490,10 @@ fn to_interleaved_f32(frame: &ff::frame::Audio, channels: usize) -> Vec<f32> {
         Sample::I16(t) => (t == Type::Planar, 2),
         Sample::I32(t) | Sample::F32(t) => (t == Type::Planar, 4),
         Sample::I64(t) | Sample::F64(t) => (t == Type::Planar, 8),
-        Sample::None => return out,
-        // Formats of newer FFmpeg versions, which ffmpeg-next only has when
-        // built against them (1-bit DSD since FFmpeg 9.1). None of the
-        // decoders we open outputs them (DSD decoders output floats), so
-        // there is nothing to convert. On older FFmpeg the arm is
-        // unreachable.
-        #[allow(unreachable_patterns)]
+        // `None`, and `DSD` (1-bit samples), a variant that ffmpeg-next
+        // 9.1 only has when built against FFmpeg 9.1 or newer, so it can't
+        // be named here without breaking older FFmpegs (issue #191). No
+        // decoder we use produces either; give silence rather than fail.
         _ => return out,
     };
     let convert = |b: &[u8]| -> f32 {
@@ -512,9 +509,7 @@ fn to_interleaved_f32(frame: &ff::frame::Audio, channels: usize) -> Vec<f32> {
                 (i64::from_ne_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]) as f64
                     / 9_223_372_036_854_775_808.0) as f32
             }
-            Sample::None => 0.0,
-            // Only the formats above get here (see the first match).
-            #[allow(unreachable_patterns)]
+            // Unreachable: returned above.
             _ => 0.0,
         }
     };
