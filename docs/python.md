@@ -45,7 +45,10 @@ the update duty moves to us:
 - **Windows** uses BtbN's LGPL shared build of the same release branch
   (`ffmpeg-nX.Y-latest-…-lgpl-shared`), rebuilt daily from that branch, its
   DLLs copied into the wheel by delvewheel. Building FFmpeg with MSVC is
-  not worth it for one platform.
+  not worth it for one platform. BtbN builds only the newest release
+  branches: when it drops the pinned one, the Windows wheels fail with "no
+  assets match the file pattern" (issue #189) and `ffmpeg-version` has to
+  move to the newer branch, as it did from 9.0.2 to 9.1.
 - **Updates**: `ffmpeg-update.yml` checks FFmpeg's release tags every
   Sunday. A new point release of the pinned branch (FFmpeg's point
   releases are mostly security fixes) becomes a PR that changes
