@@ -491,6 +491,13 @@ fn to_interleaved_f32(frame: &ff::frame::Audio, channels: usize) -> Vec<f32> {
         Sample::I32(t) | Sample::F32(t) => (t == Type::Planar, 4),
         Sample::I64(t) | Sample::F64(t) => (t == Type::Planar, 8),
         Sample::None => return out,
+        // Formats of newer FFmpeg versions, which ffmpeg-next only has when
+        // built against them (1-bit DSD since FFmpeg 9.1). None of the
+        // decoders we open outputs them (DSD decoders output floats), so
+        // there is nothing to convert. On older FFmpeg the arm is
+        // unreachable.
+        #[allow(unreachable_patterns)]
+        _ => return out,
     };
     let convert = |b: &[u8]| -> f32 {
         match fmt {
@@ -506,6 +513,9 @@ fn to_interleaved_f32(frame: &ff::frame::Audio, channels: usize) -> Vec<f32> {
                     / 9_223_372_036_854_775_808.0) as f32
             }
             Sample::None => 0.0,
+            // Only the formats above get here (see the first match).
+            #[allow(unreachable_patterns)]
+            _ => 0.0,
         }
     };
     if planar {
