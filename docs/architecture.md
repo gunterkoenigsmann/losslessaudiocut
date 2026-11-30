@@ -837,6 +837,16 @@ opens a cluster and becomes a cue point, as WebM players expect.
 frames, ffmpeg's decoded pictures, sound and picture starting and ending
 together).
 
+Audio-only exports *(implemented)*: the sound of a video can be exported
+alone, for a video and an audio-only version of one cut (File > Export
+audio only, `lac cut --audio-only` / `--audio-output`).
+`Container::plan_audio` plans the audio alone (`plan_cuts`, no keyframes
+to move joins to, so as exact as an audio file's cut), and both muxers
+leave out the video track when the plans have no video parts: the same
+container, e.g. an MP4 with one AAC track saved as `.m4a`
+(`export_job::audio_extension`). `tests/mp4.rs` and `tests/mkv.rs` check
+these exports of the video fixtures by the audio oracles.
+
 Decoding *(implemented)*: `lac_decode::VideoDecoder` decodes single
 pictures by presentation time for the preview. It feeds libavcodec the
 frames of our `VideoIndex` (with the sample entry's `avcC`/`hvcC`/`av1C`/

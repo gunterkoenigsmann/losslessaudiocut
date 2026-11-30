@@ -28,7 +28,7 @@ use lac_core::{SamplePos, TagField};
 
 use crate::editor::{Editor, Track, describe_export};
 use crate::i18n::trf;
-use crate::{CutRequest, KeptRange, Source, TagEdits};
+use crate::{CutRequest, KeptRange, Source, Streams, TagEdits};
 
 /// What an export produced: per kept range what it became, or a message
 /// for the user.
@@ -45,6 +45,29 @@ pub struct ExportTask {
     /// source's tags as they are (copied verbatim where the format
     /// allows).
     pub tags: Option<TagEdits>,
+    /// Which tracks it gets: everything, or only the sound of a video.
+    pub streams: Streams,
+}
+
+impl ExportTask {
+    /// The same cut as an audio-only file (the sound of a video, without
+    /// re-encoding): the output gets the extension of the audio-only form
+    /// of the source's format ([`audio_extension`]).
+    pub fn audio_only(self) -> Self {
+        let output = match self
+            .output
+            .extension()
+            .map(|e| e.to_string_lossy().into_owned())
+        {
+            Some(ext) => self.output.with_extension(audio_extension(&ext)),
+            None => self.output,
+        };
+        ExportTask {
+            output,
+            streams: Streams::AudioOnly,
+            ..self
+        }
+    }
 }
 
 /// How writing one file went.
@@ -129,6 +152,7 @@ pub fn single_task(editor: &Editor, output: impl Into<PathBuf>) -> ExportTask {
         request: editor.cut_request(),
         output: output.into(),
         tags,
+        streams: Streams::All,
     }
 }
 
@@ -141,6 +165,33 @@ pub fn selection_output(source: &Path) -> PathBuf {
         name += &ext.to_string_lossy();
     }
     source.with_file_name(name)
+}
+
+/// Where an audio-only export of the video `source` goes by default: next
+/// to it, as `<stem>-audio.<ext>` with the audio extension of its format
+/// ([`audio_extension`]). Not `-cut`: a WebM keeps its extension, and the
+/// sound must not replace a video export of the same cut.
+pub fn audio_output(source: &Path) -> PathBuf {
+    let mut name = format!("{}-audio", stem(source));
+    if let Some(ext) = source.extension() {
+        name += ".";
+        name += audio_extension(&ext.to_string_lossy());
+    }
+    source.with_file_name(name)
+}
+
+/// The usual file extension of an audio-only file in the container of a
+/// video with extension `ext`: `m4a` for MP4 and QuickTime (the same
+/// format, the name players expect for sound), `mka` for Matroska. WebM
+/// and 3GPP keep theirs, which are used for sound alone too (WebM audio,
+/// phone voice notes); so does anything else, as exports never change the
+/// format.
+pub fn audio_extension(ext: &str) -> &str {
+    match ext.to_ascii_lowercase().as_str() {
+        "mp4" | "m4v" | "mov" | "qt" => "m4a",
+        "mkv" | "mk3d" => "mka",
+        _ => ext,
+    }
 }
 
 /// The task for exporting what is kept of `range` (the selection) as one
@@ -171,6 +222,7 @@ pub fn selection_task(
         request: CutRequest::Keep(keep),
         output: output.into(),
         tags,
+        streams: Streams::All,
     })
 }
 
@@ -222,6 +274,7 @@ pub fn track_tasks(editor: &Editor, source: &Path, dir: &Path) -> (Vec<ExportTas
             output: track_output(dir, source, &t, count),
             request: CutRequest::Keep(t.kept),
             tags: Some(tags),
+            streams: Streams::All,
         });
     }
     (tasks, skipped)
@@ -298,6 +351,7 @@ impl ExportJob {
                 request,
                 output: output.into(),
                 tags: None,
+                streams: Streams::All,
             }],
         )
     }
@@ -319,7 +373,7 @@ impl ExportJob {
                             .map(|t| {
                                 let tags = t.tags.as_ref().map(|e| e.apply_to(s.tags()));
                                 let result = s
-                                    .export(&t.request, tags.as_ref(), &t.output)
+                                    .export_streams(&t.request, tags.as_ref(), &t.output, t.streams)
                                     .map_err(|e| e.to_string());
                                 ExportOutcome {
                                     notes: if result.is_ok() {
@@ -535,6 +589,7 @@ mod tests {
                 request: CutRequest::Delete(vec![1000..20_000]),
                 output: dir.join(format!("{i}.m4a")),
                 tags: None,
+                streams: Streams::All,
             })
             .collect();
         let outcomes = ExportJob::start_all(&src, tasks).wait();
@@ -754,6 +809,89 @@ mod tests {
                 .expect_err("missing input")
                 .contains("x.flac")
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn audio_outputs_get_the_audio_extension() {
+        assert_eq!(
+            audio_output(Path::new("/v/holiday.mp4")),
+            Path::new("/v/holiday-audio.m4a")
+        );
+        assert_eq!(
+            audio_output(Path::new("/v/IMG_0001.MOV")),
+            Path::new("/v/IMG_0001-audio.m4a")
+        );
+        assert_eq!(
+            audio_output(Path::new("/v/talk.mkv")),
+            Path::new("/v/talk-audio.mka")
+        );
+        // Kept: used for sound alone too; the stem keeps it apart from
+        // the video export.
+        assert_eq!(
+            audio_output(Path::new("/v/clip.webm")),
+            Path::new("/v/clip-audio.webm")
+        );
+        assert_eq!(
+            audio_output(Path::new("/v/note.3gp")),
+            Path::new("/v/note-audio.3gp")
+        );
+        assert_eq!(audio_output(Path::new("noext")), Path::new("noext-audio"));
+    }
+
+    #[test]
+    fn audio_only_tasks_change_extension_and_streams() {
+        let e = Editor::new(1000);
+        let task = single_task(&e, "/v/holiday-01 Intro.mp4").audio_only();
+        assert_eq!(task.output, Path::new("/v/holiday-01 Intro.m4a"));
+        assert_eq!(task.streams, Streams::AudioOnly);
+        assert_eq!(task.request, e.cut_request());
+        let plain = single_task(&e, "/v/x").audio_only();
+        assert_eq!(plain.output, Path::new("/v/x"));
+    }
+
+    /// The audio-only export of a video: an MP4 without the video track
+    /// whose sound is, bit for bit, the source's kept sound (the join
+    /// is checked outside the AAC join window in lac-container's tests).
+    /// The video export of the same cut keeps its pictures.
+    #[test]
+    #[allow(clippy::single_range_in_vec_init)] // one kept range
+    fn audio_only_exports_drop_the_video() {
+        let dir = temp_dir("audio-only");
+        let src = fixture("video_h264_aac.mp4");
+        let rate = u64::from(Source::open(&src).expect("open").info().sample_rate);
+        let keep = rate / 3..rate * 3 / 2;
+        let video = ExportTask {
+            request: CutRequest::Keep(vec![keep.clone()]),
+            output: dir.join("cut.mp4"),
+            tags: None,
+            streams: Streams::All,
+        };
+        let audio = video.clone().audio_only();
+        assert_eq!(audio.output, dir.join("cut.m4a"));
+        let outcomes = ExportJob::start_all(&src, vec![video, audio]).wait();
+        assert!(outcomes.iter().all(|o| o.result.is_ok()), "{outcomes:?}");
+
+        let with_video = Source::open(dir.join("cut.mp4")).expect("open video export");
+        assert!(with_video.video().is_some());
+        let mut sound = Source::open(dir.join("cut.m4a")).expect("open audio export");
+        assert!(sound.video().is_none(), "the audio-only file has video");
+        assert!(sound.warnings().is_empty(), "{:?}", sound.warnings());
+        // A single range of AAC in MP4 is sample-exact at both ends.
+        let Ok(kept) = &outcomes[1].result else {
+            unreachable!()
+        };
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].is_exact(), "{kept:?}");
+        assert_eq!(sound.total_samples(), keep.end - keep.start);
+        let want = Source::open(&src)
+            .expect("open")
+            .decode_range(keep.clone())
+            .expect("decode source");
+        let got = sound
+            .decode_range(0..keep.end - keep.start)
+            .expect("decode export");
+        assert!(got == want, "the audio-only export differs from the source");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
