@@ -84,12 +84,12 @@ lac-gui, lac-cli, lac-python  ->  lac-app  ->  lac-analysis, lac-peaks, lac-play
 
 ## Published crates
 
-`lac-core` and `lac-container` are on crates.io with versions of their own
-(`docs/crates-io.md`). A PR that changes either of them bumps its version
-(in its `Cargo.toml` and in `[workspace.dependencies]`) unless the current
-version is not published yet; `packaging/crates-io.sh check` (CI job
-*crates.io dry run*) tells you, and cargo-semver-checks how much. Both
-must stay pure Rust without system libraries, with `rust-version` 1.88.
+`lac-core` and `lac-container` are on crates.io with the application's
+version (`docs/crates-io.md`). A breaking change to their public API forces
+the next release to be a major one, so prefer additions; CI's job
+*crates.io dry run* warns about such changes (cargo-semver-checks), and a
+PR that makes one says so in its description. Both must stay pure Rust
+without system libraries, with `rust-version` 1.88.
 
 ## Code conventions
 

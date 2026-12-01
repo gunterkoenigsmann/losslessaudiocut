@@ -23,7 +23,7 @@ use std::ops::Range;
 
 use crate::{
     CutCapabilities, CutPlan, MediaTime, PacketIndex, PlanError, Rounding, SamplePos, VideoIndex,
-    plan_cuts, plan_video_cuts, rescale,
+    plan_cut, plan_cuts, plan_video_cuts, rescale,
 };
 
 /// Plans the joined output of `ranges` (audio sample positions, sorted and
@@ -158,8 +158,16 @@ pub fn plan_av_cuts(
     let mut video_ticks: MediaTime = 0;
     let mut video_started = false;
     for (i, (r, v)) in ranges.iter().zip(&vplans).enumerate() {
+        // Where the sound of the first part with pictures starts: as asked
+        // in the file's first part, else on a packet boundary like every
+        // inner cut. The picture's lead is measured from there, not from
+        // the asked-for start, which the packet boundary may be up to half
+        // a packet away from (issue #194).
+        let mut first_video_start = None;
         if !video_started && !v.frames.is_empty() {
             video_started = true;
+            let start = if i == 0 { r.start } else { snap(r.start) };
+            first_video_start = Some(start);
             // The video begins with the audio output so far plus, when
             // the kept range starts before the source's first picture,
             // the time until that picture (the muxer's empty edit).
@@ -167,7 +175,7 @@ pub fn plan_av_cuts(
             // the sound: when the keyframe lies before the source's
             // first sample, the muxer delays the sound instead.
             let at = rescale(
-                MediaTime::try_from(r.start).unwrap_or(MediaTime::MAX),
+                MediaTime::try_from(start).unwrap_or(MediaTime::MAX),
                 rate,
                 scale,
                 Rounding::Down,
@@ -192,7 +200,9 @@ pub fn plan_av_cuts(
         let total_t = MediaTime::try_from(total).unwrap_or(MediaTime::MAX);
         let audio_out_t = MediaTime::try_from(audio_out).unwrap_or(MediaTime::MAX);
         let clamp = |s: MediaTime| SamplePos::try_from(s.clamp(0, total_t)).unwrap_or(0);
-        let start = if i == 0 || v.frames.is_empty() {
+        let start = if let Some(start) = first_video_start {
+            start
+        } else if i == 0 || v.frames.is_empty() {
             r.start
         } else {
             // Sound in sync with the picture where this part's picture
@@ -211,7 +221,20 @@ pub fn plan_av_cuts(
         // A part whose picture is shorter than half a packet may keep no
         // sound at all; the next part makes up for it.
         let end = end.max(start);
-        audio_out += end - start;
+        // Count what the listener will actually get: a range that is not
+        // on packet boundaries is widened where the format cannot trim
+        // there (a part without pictures keeps its asked-for range, and
+        // with `trims_at_file_ends_only` only the file's ends are
+        // trimmed). Counting `end - start` instead let the sync error of
+        // every later part grow by up to a packet (issue #194). Same
+        // capabilities per part as `plan_cuts` below.
+        let mut c = caps;
+        if caps.trims_at_file_ends_only {
+            c.can_trim_start &= i == 0;
+            c.can_trim_end &= i == last;
+        }
+        let planned = plan_cut(audio, c, start..end)?;
+        audio_out += planned.actual.end - planned.actual.start;
         audio_ranges.push(start..end);
     }
 

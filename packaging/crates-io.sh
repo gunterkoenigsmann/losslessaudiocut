@@ -5,30 +5,29 @@
 #   packaging/crates-io.sh check     # consistency checks + publish dry run
 #   packaging/crates-io.sh publish   # publish the versions not on crates.io yet
 #
-# The crates have versions of their own (0.x), independent of the
-# application's. `check` runs in CI on every pull request (job `crates-io`
-# in ci.yml) and fails when
+# The crates carry the application's version (`version` in
+# [workspace.package]) and are published with every release that does not
+# have them on crates.io yet. `check` runs in CI on every pull request (job
+# `crates-io` in ci.yml) and fails when
 #   - the version of a crate in [workspace.dependencies] of the root
-#     Cargo.toml is not the crate's own version (a published lac-container
-#     would then accept a lac-core older than the one it was built with),
+#     Cargo.toml is not "=<workspace version>" (it has to be bumped together
+#     with the workspace version, or the published lac-container would ask
+#     for another release's lac-core),
 #   - a crate's copy of LICENSE differs from the repository's,
 #   - `cargo publish --dry-run` fails: a missing metadata field, a file the
 #     crate needs but does not package, a path dependency without version.
 #     The dry run builds every crate from its packaged sources, with the
-#     other crates of this list taken from those packages too (Cargo 1.90+),
-#   - a crate's version is on crates.io already but what it would publish
-#     now differs from it: the PR changes the crate and has to bump its
-#     version (published versions can never be replaced, so the release
-#     would otherwise silently leave the change out),
-#   - cargo-semver-checks finds the bump too small for the API change
-#     (e.g. a removed public function with only 0.1.0 -> 0.1.1).
-# The last two only apply once a crate has a version on crates.io.
+#     other crates of this list taken from those packages too (Cargo 1.90+).
+# Once a crate is on crates.io, it also runs cargo-semver-checks against
+# the newest published version, as if the next release were a minor one,
+# and reports a breaking API change as a warning (a GitHub annotation): it
+# does not fail the PR, but such a change means the next release has to be
+# a major one (docs/crates-io.md, "Versions").
 #
 # `publish` runs in the release workflow when a tag vX.Y.Z is pushed. It
 # needs CARGO_REGISTRY_TOKEN (the release workflow gets one by trusted
-# publishing). Crates whose version is already on crates.io are skipped:
-# most releases of the application do not change the library, and a
-# re-run of a half-failed release publishes the rest.
+# publishing). Crates whose version is already on crates.io are skipped,
+# so a re-run of a half-failed release publishes the rest.
 set -euo pipefail
 
 # In dependency order: a crate comes after the crates it depends on.
@@ -39,11 +38,9 @@ cd "$root"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-# The `version` of crate $1: the first `version = "..."` line of its
-# manifest, which is the one in [package].
-crate_version() {
-    sed -n 's/^version = "\(.*\)"$/\1/p' "crates/$1/Cargo.toml" | head -n 1
-}
+# `version` of [workspace.package], which both crates inherit: the first
+# `version = "..."` line of the root Cargo.toml, as in packaging/version.sh.
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
 
 # Fetches crate $1's entry of the crates.io sparse index to $tmp/$1.index
 # (one JSON line per version; no API token, no rate limit). Returns 1 when
@@ -69,12 +66,11 @@ is_published() {
 }
 
 check_consistency() {
-    local crate version line ok=true
+    local crate line ok=true
     for crate in "${CRATES[@]}"; do
-        version="$(crate_version "$crate")"
         line="$(grep -E "^$crate = " Cargo.toml || true)"
-        if [[ "$line" != *"version = \"$version\""* ]]; then
-            echo "error: [workspace.dependencies] in Cargo.toml must give $crate version \"$version\" (its own version), found: $line" >&2
+        if [[ "$line" != *"version = \"=$version\""* ]]; then
+            echo "error: [workspace.dependencies] in Cargo.toml must give $crate version \"=$version\" (the workspace version), found: $line" >&2
             ok=false
         fi
         if ! cmp -s LICENSE "crates/$crate/LICENSE"; then
@@ -85,29 +81,10 @@ check_consistency() {
     $ok
 }
 
-# Fails when crate $1's current version is on crates.io but differs from
-# what `cargo publish --dry-run` just packaged (target/package/<crate>-<ver>).
-# Compares the sources, README and LICENSE; the generated Cargo.toml is left
-# out because its normalized form changes with the Cargo version, and the
-# version-control info and lock file always differ.
-check_unchanged() {
-    local crate="$1" version="$2"
-    curl -sSfL -o "$tmp/$crate.crate" \
-        "https://static.crates.io/crates/$crate/$crate-$version.crate"
-    mkdir -p "$tmp/published"
-    tar -xzf "$tmp/$crate.crate" -C "$tmp/published"
-    if ! diff -r -q \
-        -x .cargo_vcs_info.json -x Cargo.toml -x Cargo.toml.orig -x Cargo.lock \
-        "$tmp/published/$crate-$version" "target/package/$crate-$version"; then
-        echo "error: $crate $version is on crates.io already, and this change alters what it would publish." >&2
-        echo "       Bump \`version\` in crates/$crate/Cargo.toml and in [workspace.dependencies] (docs/crates-io.md)." >&2
-        return 1
-    fi
-}
-
 # Runs cargo-semver-checks for crate $1 against its newest version on
-# crates.io: the version bump must be big enough for the API change. CI
-# installs the tool; locally it is skipped with a note when missing.
+# crates.io, for a minor release, and turns a breaking change into a
+# warning. CI installs the tool; locally it is skipped with a note when
+# missing.
 check_semver() {
     if ! cargo semver-checks --version > /dev/null 2>&1; then
         if [ -n "${CI:-}" ]; then
@@ -117,7 +94,10 @@ check_semver() {
         echo "note: cargo-semver-checks not installed; API compatibility of $1 not checked"
         return 0
     fi
-    cargo semver-checks --package "$1"
+    if ! cargo semver-checks --package "$1" --release-type minor; then
+        # In GitHub Actions this line becomes a warning annotation on the run.
+        echo "::warning title=Breaking API change in $1::$1 is not compatible with its newest version on crates.io; the next release has to be a major one (docs/crates-io.md)"
+    fi
 }
 
 case "${1:-}" in
@@ -127,29 +107,20 @@ check)
     for crate in "${CRATES[@]}"; do
         packages+=(-p "$crate")
     done
-    # Fresh, so that check_unchanged never sees files of an earlier run.
-    rm -rf target/package
     cargo publish --dry-run --locked "${packages[@]}"
-    ok=true
     for crate in "${CRATES[@]}"; do
-        version="$(crate_version "$crate")"
-        if ! fetch_index "$crate"; then
+        if fetch_index "$crate"; then
+            check_semver "$crate"
+        else
             echo "$crate: not on crates.io yet"
-            continue
         fi
-        if grep -q "\"vers\":\"$version\"" "$tmp/$crate.index"; then
-            check_unchanged "$crate" "$version" || ok=false
-        fi
-        check_semver "$crate" || ok=false
     done
-    $ok
     echo "OK: ${CRATES[*]} can be published"
     ;;
 publish)
     check_consistency
     todo=()
     for crate in "${CRATES[@]}"; do
-        version="$(crate_version "$crate")"
         if is_published "$crate" "$version"; then
             echo "$crate $version is on crates.io already, skipped"
         else

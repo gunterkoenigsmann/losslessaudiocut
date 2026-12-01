@@ -51,7 +51,7 @@ crates.io. They are pure Rust; decoding to PCM is not part of them. See
 
 ```toml
 [dependencies]
-lac-container = "0.1"
+lac-container = "1.2"
 ```
 
 ## GUI
