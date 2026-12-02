@@ -4,7 +4,9 @@ description = "Core data model of losslessaudiocut: time base, packets, edit lis
 # The application's version (docs/crates-io.md, "Versions").
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# LGPL, unlike the GPL application (docs/crates-io.md, "License"), so that
+# programs under other licenses can use the cutting engine.
+license = "LGPL-3.0-or-later"
 repository.workspace = true
 homepage.workspace = true
 documentation = "https://docs.rs/lac-core"
@@ -14,10 +16,11 @@ categories = ["multimedia::audio", "data-structures"]
 # Checked in CI (job `publish` in ci.yml): let chains and `as_chunks` need
 # 1.88.
 rust-version = "1.88"
-# What goes into the published crate: the code, its README and the license.
+# What goes into the published crate: the code, its README and the license
+# (the LGPL adds permissions to the GPL, so both texts are needed).
 # The tests (with 3 MB of audio fixtures) and proptest regressions stay in
 # the repository.
-include = ["src/**/*.rs", "README.md", "LICENSE"]
+include = ["src/**/*.rs", "README.md", "LICENSE", "LICENSE.LESSER"]
 
 [dependencies]
 thiserror.workspace = true

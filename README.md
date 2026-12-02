@@ -320,4 +320,6 @@ built by CI when a version tag is pushed; see
 
 ## License
 
-GPL-3.0-or-later
+GPL-3.0-or-later. The library crates `lac-core` and `lac-container`
+(published on crates.io, see [`docs/crates-io.md`](docs/crates-io.md)) are
+LGPL-3.0-or-later, so that programs under other licenses can use them.

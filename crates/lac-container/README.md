@@ -80,4 +80,7 @@ assert!(bytes.windows(kept.len()).any(|w| w == kept.as_slice()));
 
 ## License
 
-GPL-3.0-or-later, like the rest of losslessaudiocut.
+LGPL-3.0-or-later (the GNU Lesser General Public License, version 3 or
+later; see `LICENSE.LESSER` and the GPL text it builds on in `LICENSE`).
+Programs under any license may use this crate; changes to the crate itself
+stay under the LGPL. The losslessaudiocut application is GPL-3.0-or-later.
