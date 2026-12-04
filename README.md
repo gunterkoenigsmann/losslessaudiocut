@@ -65,8 +65,9 @@ files opened from the Finder arrive as an "open documents" event, which the
 program handles the same way. If edits are not exported yet, it asks before
 switching to the new file.
 
-Mouse wheel zooms at the pointer, Shift + wheel (or a horizontal wheel)
-scrolls; View menu: zoom in (Ctrl++), out (Ctrl+-), to fit (Ctrl+0).
+Mouse wheel zooms at the pointer, Shift + wheel (or a horizontal wheel,
+such as a sideways two-finger swipe on a touchpad) scrolls, in the
+direction the system's natural or classic scrolling setting gives; View menu: zoom in (Ctrl++), out (Ctrl+-), to fit (Ctrl+0).
 
 Drag with the left mouse button to select, Shift+click to move the nearer
 edge of the selection. Edit menu: delete the selection (Del), restore deleted
