@@ -97,7 +97,7 @@ use lac_app::theme::{ListPalette, Theme};
 use lac_app::thumbnails::{ThumbnailLoader, strip_layout, thumbnail_width};
 use lac_app::track_list::Bound;
 use lac_app::video::{Image, Output, VideoLoader};
-use lac_app::waveform::{DrawMode, WaveformView};
+use lac_app::waveform::{DrawMode, WaveformView, WheelAction, wheel_action};
 use lac_app::{Streams, format_samples};
 use lac_core::{SamplePos, Tags};
 use lac_peaks::PeakSummary;
@@ -3444,10 +3444,9 @@ fn bind_mouse(panel: &Panel, state: &Rc<RefCell<State>>) {
         let horizontal = matches!(ev.get_wheel_axis(), MouseWheelAxis::Horizontal);
         let mut st = state.borrow_mut();
         let Some(v) = &mut st.view else { return };
-        if horizontal || ev.shift_down() {
-            v.scroll_by(-notches * SCROLL_STEP);
-        } else {
-            v.zoom_at(x, ZOOM_STEP.powf(notches));
+        match wheel_action(notches, horizontal, ev.shift_down(), SCROLL_STEP) {
+            WheelAction::Scroll(dx) => v.scroll_by(dx),
+            WheelAction::Zoom(n) => v.zoom_at(x, ZOOM_STEP.powf(n)),
         }
         p.refresh(false, None);
     });
