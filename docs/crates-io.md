@@ -39,6 +39,30 @@ The other crates are marked `publish = false`:
   published too).
 - `lac-python` is the Python package, published on PyPI.
 
+## License
+
+`lac-core` and `lac-container` are LGPL-3.0-or-later; the application
+(GUI, CLI, Python package) stays GPL-3.0-or-later (decided by Gunter,
+2026-12-02). Up to 1.2.0 the crates were published as GPL-3.0-or-later;
+the LGPL applies from the release after 1.2.0 on.
+
+- Each crate packages `LICENSE` (the GPL text) and `LICENSE.LESSER` (the
+  LGPL, which is written as additional permissions on top of the GPL).
+  Both are copies of the files in the repository root;
+  `packaging/crates-io.sh check` fails when they differ.
+- Programs under any license may depend on the crates. Changes to the
+  crates themselves stay under the LGPL.
+- Rust links crates statically. LGPL-3.0 section 4 then asks a program
+  that is distributed as a binary to let its users relink it with a
+  modified version of the library, for example by offering the program's
+  source or its object files. Programs that are free software anyway
+  fulfil this by publishing their source.
+- Both crates depend only on permissively licensed crates (`thiserror`,
+  `md-5` and their dependencies, MIT or Apache-2.0) and not on FFmpeg, so
+  nothing in them requires the GPL. Keep it that way: a GPL dependency in
+  either crate would make the crate effectively GPL again; `deny.toml`
+  allows GPL crates because the application may use them.
+
 ## Versions
 
 The two crates carry the application's version (decided by Gunter,

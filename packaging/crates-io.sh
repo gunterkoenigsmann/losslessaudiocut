@@ -13,7 +13,8 @@
 #     Cargo.toml is not "=<workspace version>" (it has to be bumped together
 #     with the workspace version, or the published lac-container would ask
 #     for another release's lac-core),
-#   - a crate's copy of LICENSE differs from the repository's,
+#   - a crate's copy of LICENSE or LICENSE.LESSER differs from the
+#     repository's (the crates are LGPL, which needs both texts),
 #   - `cargo publish --dry-run` fails: a missing metadata field, a file the
 #     crate needs but does not package, a path dependency without version.
 #     The dry run builds every crate from its packaged sources, with the
@@ -66,17 +67,19 @@ is_published() {
 }
 
 check_consistency() {
-    local crate line ok=true
+    local crate file line ok=true
     for crate in "${CRATES[@]}"; do
         line="$(grep -E "^$crate = " Cargo.toml || true)"
         if [[ "$line" != *"version = \"=$version\""* ]]; then
             echo "error: [workspace.dependencies] in Cargo.toml must give $crate version \"=$version\" (the workspace version), found: $line" >&2
             ok=false
         fi
-        if ! cmp -s LICENSE "crates/$crate/LICENSE"; then
-            echo "error: crates/$crate/LICENSE differs from LICENSE; copy it over" >&2
-            ok=false
-        fi
+        for file in LICENSE LICENSE.LESSER; do
+            if ! cmp -s "$file" "crates/$crate/$file"; then
+                echo "error: crates/$crate/$file differs from $file; copy it over" >&2
+                ok=false
+            fi
+        done
     done
     $ok
 }
