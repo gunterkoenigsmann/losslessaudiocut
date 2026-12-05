@@ -2,6 +2,8 @@
 //! with a frame showing which part the waveform window shows. Dragging
 //! that frame (or clicking beside it) scrolls there; pressing beside it
 //! and dragging zooms the waveform to the dragged range (issue #178).
+//! A wheel, swipe or pinch over it scrolls and zooms the waveform, towards
+//! the spot under the pointer (issue #200, [`Minimap::zoom_anchor`]).
 //!
 //! The strip itself is drawn like the main waveform, through a
 //! [`WaveformView`] that always shows the whole timeline; the frame is the
@@ -126,6 +128,18 @@ impl Minimap {
         }
     }
 
+    /// Where in the main view (pixel column of `main`) a zoom gesture on
+    /// the minimap at pixel `x` zooms around: the column that shows the
+    /// same moment as the minimap does under the pointer, so pinching or
+    /// wheeling over a spot of the overview zooms towards it (issue #200).
+    /// A spot outside the main view's window is held to its nearer edge,
+    /// which keeps the zoom continuous as the pointer moves along the
+    /// strip and never pushes the window's contents out of view.
+    pub fn zoom_anchor(&self, x: f64, main: &WaveformView) -> f64 {
+        let pos = self.view.x_to_sample(x);
+        main.sample_to_x(pos).clamp(0.0, f64::from(main.width()))
+    }
+
     /// Button released.
     pub fn release(&mut self) {
         self.gesture = None;
@@ -144,6 +158,27 @@ mod tests {
     /// 1000 frames over 100 pixels: 10 frames per pixel.
     fn map() -> Minimap {
         Minimap::new(1000, 100)
+    }
+
+    #[test]
+    fn zooming_on_the_map_zooms_the_main_view_towards_that_spot() {
+        let m = map();
+        // The main view: 100 pixels showing frames 200..400.
+        let mut main = WaveformView::new(1000, 100);
+        main.zoom_exactly_to(&(200..400));
+        assert_eq!(main.visible(), 200..400);
+        // Map pixel 30 is frame 300, the main view's middle.
+        assert_eq!(m.zoom_anchor(30.0, &main), 50.0);
+        // Frame 250: a quarter in.
+        assert_eq!(m.zoom_anchor(25.0, &main), 25.0);
+        // Left and right of the window: held to its edges.
+        assert_eq!(m.zoom_anchor(5.0, &main), 0.0);
+        assert_eq!(m.zoom_anchor(90.0, &main), 100.0);
+        // Zooming there keeps that frame (250) under the anchor.
+        let x = m.zoom_anchor(25.0, &main);
+        main.zoom_at(x, 2.0);
+        assert_eq!(main.visible(), 225..325);
+        assert_eq!(main.x_to_sample(x), 250);
     }
 
     #[test]

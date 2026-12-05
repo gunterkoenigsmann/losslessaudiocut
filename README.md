@@ -67,7 +67,11 @@ switching to the new file.
 
 Mouse wheel zooms at the pointer, Shift + wheel (or a horizontal wheel,
 such as a sideways two-finger swipe on a touchpad) scrolls, in the
-direction the system's natural or classic scrolling setting gives; View menu: zoom in (Ctrl++), out (Ctrl+-), to fit (Ctrl+0).
+direction the system's natural or classic scrolling setting gives. A
+touchpad pinch zooms at the pointer too (macOS and Windows; not yet on
+Linux, issue #201). Wheel, swipe and pinch over the minimap act on the
+waveform the same way, zooming towards the spot under the pointer.
+View menu: zoom in (Ctrl++), out (Ctrl+-), to fit (Ctrl+0).
 
 Drag with the left mouse button to select, Shift+click to move the nearer
 edge of the selection. Edit menu: delete the selection (Del), restore deleted
