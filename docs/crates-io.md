@@ -10,7 +10,7 @@ The cutting engine of losslessaudiocut is published on
 
 ```toml
 [dependencies]
-lac-container = "1.2"
+lac-container = "1.3"
 ```
 
 Both are pure Rust and need no system library, so they build anywhere
