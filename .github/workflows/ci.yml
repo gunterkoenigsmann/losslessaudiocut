@@ -56,7 +56,7 @@ jobs:
           tool: cargo-semver-checks
       - run: packaging/crates-io.sh check
       # Keep in sync with `rust-version` in both crates' Cargo.toml.
-      - uses: dtolnay/rust-toolchain@1.88
+      - uses: dtolnay/rust-toolchain@1.120
       - name: Build with the minimum supported Rust version
         run: cargo +1.88 check --locked -p lac-core -p lac-container --all-targets
 
