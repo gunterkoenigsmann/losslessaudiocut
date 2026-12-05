@@ -97,7 +97,7 @@ use lac_app::theme::{ListPalette, Theme};
 use lac_app::thumbnails::{ThumbnailLoader, strip_layout, thumbnail_width};
 use lac_app::track_list::Bound;
 use lac_app::video::{Image, Output, VideoLoader};
-use lac_app::waveform::{DrawMode, WaveformView, WheelAction, wheel_action};
+use lac_app::waveform::{DrawMode, WaveformView, WheelAction, pinch_factor, wheel_action};
 use lac_app::{Streams, format_samples};
 use lac_core::{SamplePos, Tags};
 use lac_peaks::PeakSummary;
@@ -3424,30 +3424,78 @@ fn context_command(st: &mut State, index: usize) -> Option<String> {
     }
 }
 
+/// One turn of a mouse wheel or two-finger touchpad swipe.
+struct WheelTurn {
+    /// Rotation in notches, signed as [`wheel_action`] expects.
+    notches: f64,
+    /// Whether it is the horizontal axis (tilt wheel, sideways swipe).
+    horizontal: bool,
+    /// Whether Shift is held.
+    shift: bool,
+    /// The pointer's x position in the window that got the event.
+    x: f64,
+}
+
+/// The wheel turn a mouse wheel event carries; `None` for other events
+/// and for a toolkit that reports no wheel delta.
+fn wheel_turn(e: &WindowEventData) -> Option<WheelTurn> {
+    let (ev, x) = mouse_event(e)?;
+    let delta = ev.get_wheel_delta();
+    if delta == 0 {
+        return None;
+    }
+    Some(WheelTurn {
+        notches: f64::from(ev.get_wheel_rotation()) / f64::from(delta),
+        horizontal: matches!(ev.get_wheel_axis(), MouseWheelAxis::Horizontal),
+        shift: ev.shift_down(),
+        x,
+    })
+}
+
+/// Scrolls or zooms the waveform `view` as `turn` says ([`wheel_action`]);
+/// a zoom keeps pixel column `anchor` of the view where it is. The
+/// waveform itself and the minimap share this, so both follow the
+/// system's scrolling direction alike (issue #198).
+fn turn_wheel(view: &mut WaveformView, turn: &WheelTurn, anchor: f64) {
+    match wheel_action(turn.notches, turn.horizontal, turn.shift, SCROLL_STEP) {
+        WheelAction::Scroll(dx) => view.scroll_by(dx),
+        WheelAction::Zoom(n) => view.zoom_at(anchor, ZOOM_STEP.powf(n)),
+    }
+}
+
+/// The pointer's x position and magnification of a touchpad pinch
+/// (`wxEVT_MAGNIFY`, which wxWidgets generates on macOS; Windows sends a
+/// pinch as Ctrl + wheel, which the wheel handlers already zoom with).
+fn pinch(e: &WindowEventData) -> Option<(f64, f64)> {
+    let WindowEventData::Magnify(m) = e else {
+        return None;
+    };
+    let x = m.get_position().map_or(0.0, |pt| f64::from(pt.x));
+    Some((x, f64::from(m.get_magnification())))
+}
+
 /// Wheel: zoom at the pointer; with Shift (or a horizontal wheel) scroll.
+/// A touchpad pinch zooms at the pointer too (issue #200).
 fn bind_mouse(panel: &Panel, state: &Rc<RefCell<State>>) {
-    let state = Rc::clone(state);
     let p = *panel;
-    panel.on_mouse_wheel(move |e| {
-        let ev = match &e {
-            WindowEventData::MouseMotion(m) => &m.event.event,
-            WindowEventData::MouseButton(m) => &m.event.event,
-            WindowEventData::General(g) => g,
-            _ => return,
-        };
-        let delta = ev.get_wheel_delta();
-        if delta == 0 {
+    {
+        let state = Rc::clone(state);
+        panel.on_mouse_wheel(move |e| {
+            let Some(turn) = wheel_turn(&e) else { return };
+            let mut st = state.borrow_mut();
+            let Some(v) = &mut st.view else { return };
+            turn_wheel(v, &turn, turn.x);
+            p.refresh(false, None);
+        });
+    }
+    let state = Rc::clone(state);
+    panel.on_magnify(move |e| {
+        let Some((x, magnification)) = pinch(&e) else {
             return;
-        }
-        let notches = f64::from(ev.get_wheel_rotation()) / f64::from(delta);
-        let x = ev.get_position().map_or(0.0, |pt| f64::from(pt.x));
-        let horizontal = matches!(ev.get_wheel_axis(), MouseWheelAxis::Horizontal);
+        };
         let mut st = state.borrow_mut();
         let Some(v) = &mut st.view else { return };
-        match wheel_action(notches, horizontal, ev.shift_down(), SCROLL_STEP) {
-            WheelAction::Scroll(dx) => v.scroll_by(dx),
-            WheelAction::Zoom(n) => v.zoom_at(x, ZOOM_STEP.powf(n)),
-        }
+        v.zoom_at(x, pinch_factor(magnification));
         p.refresh(false, None);
     });
 }
@@ -3713,7 +3761,8 @@ fn bind_video(video: &VideoPane, state: &Rc<RefCell<State>>) {
 }
 
 /// The minimap pane: painting, resizing, dragging its frame to scroll the
-/// waveform and dragging beside it to zoom the waveform to that range
+/// waveform, dragging beside it to zoom the waveform to that range, and
+/// wheel and pinch gestures that scroll and zoom the waveform
 /// (`waveform`, which is redrawn after a change; its paint handler
 /// redraws the minimap in turn).
 fn bind_minimap(map: &Panel, waveform: &Panel, state: &Rc<RefCell<State>>) {
@@ -3769,6 +3818,40 @@ fn bind_minimap(map: &Panel, waveform: &Panel, state: &Rc<RefCell<State>>) {
         }
         w.refresh(false, None);
     };
+    // The overview itself never scrolls or zooms, but a wheel or pinch on
+    // it feels like it should move the waveform, so it does: scrolling
+    // exactly as over the waveform, zooming towards the spot of the
+    // recording under the pointer (issue #200).
+    {
+        let state = Rc::clone(state);
+        map.on_mouse_wheel(move |e| {
+            let Some(turn) = wheel_turn(&e) else { return };
+            let mut guard = state.borrow_mut();
+            let st = &mut *guard;
+            let (Some(map), Some(v)) = (&st.minimap, &mut st.view) else {
+                return;
+            };
+            let anchor = map.zoom_anchor(turn.x, v);
+            turn_wheel(v, &turn, anchor);
+            w.refresh(false, None);
+        });
+    }
+    {
+        let state = Rc::clone(state);
+        map.on_magnify(move |e| {
+            let Some((x, magnification)) = pinch(&e) else {
+                return;
+            };
+            let mut guard = state.borrow_mut();
+            let st = &mut *guard;
+            let (Some(map), Some(v)) = (&st.minimap, &mut st.view) else {
+                return;
+            };
+            let anchor = map.zoom_anchor(x, v);
+            v.zoom_at(anchor, pinch_factor(magnification));
+            w.refresh(false, None);
+        });
+    }
     {
         let state = Rc::clone(state);
         map.on_mouse_left_down(move |e| {

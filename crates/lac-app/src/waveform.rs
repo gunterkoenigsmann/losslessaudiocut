@@ -71,6 +71,24 @@ pub fn wheel_action(notches: f64, horizontal: bool, shift: bool, step: f64) -> W
     }
 }
 
+/// The zoom factor of one touchpad pinch event (wxWidgets' `wxEVT_MAGNIFY`)
+/// whose magnification is `magnification`: `1 + magnification`, as AppKit
+/// documents for `NSEvent.magnification` (a pinch reports a stream of small
+/// increments, positive while the fingers spread). So spreading zooms in and
+/// pinching zooms out, and a whole gesture multiplies up to how far the
+/// fingers moved. A value of -1 or less (fingers through each other, or a
+/// bogus event) would turn the factor non-positive; it is limited to a
+/// strong zoom-out instead. Not-a-number gives 1, no zoom.
+///
+/// Windows precision touchpads deliver a pinch as Ctrl + vertical wheel
+/// instead, which [`wheel_action`] already turns into a zoom.
+pub fn pinch_factor(magnification: f64) -> f64 {
+    if magnification.is_nan() {
+        return 1.0;
+    }
+    (1.0 + magnification).clamp(0.1, 10.0)
+}
+
 /// Visible range and zoom of a waveform of `total` sample frames.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WaveformView {
@@ -351,6 +369,23 @@ mod tests {
             wheel_action(1.0, true, true, 40.0),
             WheelAction::Scroll(40.0)
         );
+    }
+
+    #[test]
+    fn spreading_fingers_zooms_in_and_pinching_zooms_out() {
+        assert_eq!(pinch_factor(0.0), 1.0);
+        assert_eq!(pinch_factor(0.25), 1.25);
+        assert_eq!(pinch_factor(-0.2), 0.8);
+        // Never a factor zoom_at would ignore or turn around.
+        assert_eq!(pinch_factor(-1.0), 0.1);
+        assert_eq!(pinch_factor(-5.0), 0.1);
+        assert_eq!(pinch_factor(f64::NAN), 1.0);
+        assert_eq!(pinch_factor(f64::INFINITY), 10.0);
+        // The pinch zooms at the pointer like the wheel does.
+        let mut v = WaveformView::new(10_000, 100);
+        v.zoom_at(50.0, pinch_factor(1.0));
+        assert_eq!(v.samples_per_pixel(), 50.0);
+        assert_eq!(v.visible(), 2500..7500);
     }
 
     #[test]
