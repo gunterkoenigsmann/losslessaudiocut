@@ -321,12 +321,32 @@ impl Source {
         tags: Option<&Tags>,
         output: impl AsRef<Path>,
     ) -> Result<Vec<KeptRange>, AppError> {
+        self.export_streams(request, tags, output, Streams::All)
+    }
+
+    /// Like [`Source::export`], but writes only the tracks `streams`
+    /// names. [`Streams::AudioOnly`] writes only the sound of a video: the
+    /// same container without its video track (e.g. an MP4 with only the
+    /// AAC track, for a `.m4a`), still without re-encoding. Its joins are
+    /// planned for the audio alone, so they need not move to keyframes
+    /// (see [`lac_container::Container::plan_audio`]); for a file without
+    /// video it writes the same as [`Streams::All`].
+    pub fn export_streams(
+        &mut self,
+        request: &CutRequest,
+        tags: Option<&Tags>,
+        output: impl AsRef<Path>,
+        streams: Streams,
+    ) -> Result<Vec<KeptRange>, AppError> {
         let output = output.as_ref();
         if same_file(&self.path, output) {
             return Err(AppError::OutputIsInput);
         }
         let kept = self.kept_ranges(request)?;
-        let plans: Vec<CutPlan> = self.container.plan(&kept)?;
+        let plans: Vec<CutPlan> = match streams {
+            Streams::All => self.container.plan(&kept)?,
+            Streams::AudioOnly => self.container.plan_audio(&kept)?,
+        };
 
         let write_err = |source: ContainerError| AppError::Write {
             path: output.to_path_buf(),
@@ -363,6 +383,16 @@ impl Source {
             })
             .collect())
     }
+}
+
+/// Which tracks of the source an export writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Streams {
+    /// Everything that is cut: the audio and, if there is one, the video.
+    #[default]
+    All,
+    /// The audio alone, also of a video (see [`Source::export_streams`]).
+    AudioOnly,
 }
 
 /// True if both paths name the same existing file.

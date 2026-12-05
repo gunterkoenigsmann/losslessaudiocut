@@ -78,8 +78,9 @@ use lac_app::context_menu::{self, Effect, Entry, RightPress};
 use lac_app::control_surface::{self, Command as SurfaceCommand};
 use lac_app::detail::{Detail, DetailLoader};
 use lac_app::editor::{Editor, Edits};
-use lac_app::export_job::{ExportJob, default_output, describe_outcomes, track_tasks};
-use lac_app::format_samples;
+use lac_app::export_job::{
+    ExportJob, audio_output, default_output, describe_outcomes, track_tasks,
+};
 use lac_app::hover;
 use lac_app::i18n::{n_, tr, tr_menu, trf};
 use lac_app::launch::GuiArgs;
@@ -96,7 +97,8 @@ use lac_app::theme::{ListPalette, Theme};
 use lac_app::thumbnails::{ThumbnailLoader, strip_layout, thumbnail_width};
 use lac_app::track_list::Bound;
 use lac_app::video::{Image, Output, VideoLoader};
-use lac_app::waveform::{DrawMode, WaveformView};
+use lac_app::waveform::{DrawMode, WaveformView, WheelAction, pinch_factor, wheel_action};
+use lac_app::{Streams, format_samples};
 use lac_core::{SamplePos, Tags};
 use lac_peaks::PeakSummary;
 use lac_playback::scrub::Scrubber;
@@ -128,6 +130,8 @@ const ID_CONTROL_SURFACE: Id = ID_HIGHEST + 41;
 /// Play > Next and Previous video frame: move the cursor by one picture.
 const ID_NEXT_FRAME: Id = ID_HIGHEST + 42;
 const ID_PREVIOUS_FRAME: Id = ID_HIGHEST + 43;
+/// File > Export audio only: the sound of a video, without its pictures.
+const ID_EXPORT_AUDIO: Id = ID_HIGHEST + 44;
 const ID_UNDO: Id = ID_HIGHEST + 7;
 const ID_REDO: Id = ID_HIGHEST + 8;
 const ID_DELETE: Id = ID_HIGHEST + 9;
@@ -1593,6 +1597,11 @@ fn menu_bar(options: Options) -> MenuBar {
             &tr_menu("Export &selection…\tCtrl+Alt+E"),
             &tr("Write what is kept of the selection to a new file, without re-encoding"),
         )
+        .append_item(
+            ID_EXPORT_AUDIO,
+            &tr_menu("Export &audio only…"),
+            &tr("Write the sound of the kept parts of a video to a new file, without the pictures and without re-encoding"),
+        )
         .append_separator()
         .append_item(
             ID_CLEAR_CACHE,
@@ -1894,7 +1903,9 @@ fn command(f: &Frame, panel: &Panel, state: &Rc<RefCell<State>>, id: Id, checked
         remember_recent(&f, &st.recent);
         return;
     } else if id == ID_EXPORT {
-        export(&f, state);
+        export(&f, state, Streams::All);
+    } else if id == ID_EXPORT_AUDIO {
+        export(&f, state, Streams::AudioOnly);
     } else if id == ID_SAVE_PROJECT || id == ID_SAVE_PROJECT_AS {
         save_project(&f, state, id == ID_SAVE_PROJECT_AS);
     } else if id == ID_EXPORT_SELECTION {
@@ -2463,8 +2474,12 @@ fn remember_recent(frame: &Frame, list: &RecentFiles) {
     }
 }
 
-/// File > Export: asks for the output file and starts writing it.
-fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
+/// File > Export: asks for the output file and starts writing it. With
+/// [`Streams::AudioOnly`] (File > Export audio only) it writes the sound
+/// of a video alone, e.g. as `.m4a`: the same cut as a video export,
+/// with joins as exact as for an audio file.
+fn export(frame: &Frame, state: &Rc<RefCell<State>>, streams: Streams) {
+    let audio_only = streams == Streams::AudioOnly;
     let (source, editor) = {
         let st = state.borrow();
         if st.export.is_some() {
@@ -2479,13 +2494,38 @@ fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
             }
         }
     };
+    if audio_only
+        && state
+            .borrow()
+            .video_loader
+            .as_ref()
+            .is_some_and(VideoLoader::has_no_video)
+    {
+        report(
+            frame,
+            &tr("this file has no video; File > Export writes its sound"),
+        );
+        return;
+    }
+    // The task as chosen, as audio only if asked for.
+    let streams_of = |t: lac_app::export_job::ExportTask| {
+        if audio_only { t.audio_only() } else { t }
+    };
     let source_dir = dir_of(&source);
     let (tasks, skipped) = if editor.splits().is_empty() {
         // One file: ask for its name.
+        let (message, default) = if audio_only {
+            (
+                tr("Export the sound of the kept parts"),
+                audio_output(&source),
+            )
+        } else {
+            (tr("Export the kept parts"), default_output(&source))
+        };
         let dialog = FileDialog::builder(frame)
-            .with_message(&tr("Export the kept parts"))
+            .with_message(&message)
             .with_default_dir(&source_dir)
-            .with_default_file(&file_name_of(&default_output(&source)))
+            .with_default_file(&file_name_of(&default))
             .with_style(FileDialogStyle::Save | FileDialogStyle::OverwritePrompt)
             .build();
         if dialog.show_modal() != ID_OK {
@@ -2494,10 +2534,11 @@ fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
         let Some(output) = dialog.get_path().map(PathBuf::from) else {
             return;
         };
-        (
-            vec![lac_app::export_job::single_task(&editor, output)],
-            Vec::new(),
-        )
+        // The name as chosen: `single_task(..).audio_only()` would change
+        // its extension.
+        let mut task = lac_app::export_job::single_task(&editor, output);
+        task.streams = streams;
+        (vec![task], Vec::new())
     } else {
         // One file per track: ask for the folder, the names follow from
         // the track numbers and names.
@@ -2514,6 +2555,7 @@ fn export(frame: &Frame, state: &Rc<RefCell<State>>) {
             return;
         };
         let (tasks, skipped) = track_tasks(&editor, &source, &dir);
+        let tasks: Vec<_> = tasks.into_iter().map(streams_of).collect();
         let existing = tasks.iter().filter(|t| t.output.exists()).count();
         if existing > 0 {
             let ask = MessageDialog::builder(
@@ -3382,31 +3424,78 @@ fn context_command(st: &mut State, index: usize) -> Option<String> {
     }
 }
 
+/// One turn of a mouse wheel or two-finger touchpad swipe.
+struct WheelTurn {
+    /// Rotation in notches, signed as [`wheel_action`] expects.
+    notches: f64,
+    /// Whether it is the horizontal axis (tilt wheel, sideways swipe).
+    horizontal: bool,
+    /// Whether Shift is held.
+    shift: bool,
+    /// The pointer's x position in the window that got the event.
+    x: f64,
+}
+
+/// The wheel turn a mouse wheel event carries; `None` for other events
+/// and for a toolkit that reports no wheel delta.
+fn wheel_turn(e: &WindowEventData) -> Option<WheelTurn> {
+    let (ev, x) = mouse_event(e)?;
+    let delta = ev.get_wheel_delta();
+    if delta == 0 {
+        return None;
+    }
+    Some(WheelTurn {
+        notches: f64::from(ev.get_wheel_rotation()) / f64::from(delta),
+        horizontal: matches!(ev.get_wheel_axis(), MouseWheelAxis::Horizontal),
+        shift: ev.shift_down(),
+        x,
+    })
+}
+
+/// Scrolls or zooms the waveform `view` as `turn` says ([`wheel_action`]);
+/// a zoom keeps pixel column `anchor` of the view where it is. The
+/// waveform itself and the minimap share this, so both follow the
+/// system's scrolling direction alike (issue #198).
+fn turn_wheel(view: &mut WaveformView, turn: &WheelTurn, anchor: f64) {
+    match wheel_action(turn.notches, turn.horizontal, turn.shift, SCROLL_STEP) {
+        WheelAction::Scroll(dx) => view.scroll_by(dx),
+        WheelAction::Zoom(n) => view.zoom_at(anchor, ZOOM_STEP.powf(n)),
+    }
+}
+
+/// The pointer's x position and magnification of a touchpad pinch
+/// (`wxEVT_MAGNIFY`, which wxWidgets generates on macOS; Windows sends a
+/// pinch as Ctrl + wheel, which the wheel handlers already zoom with).
+fn pinch(e: &WindowEventData) -> Option<(f64, f64)> {
+    let WindowEventData::Magnify(m) = e else {
+        return None;
+    };
+    let x = m.get_position().map_or(0.0, |pt| f64::from(pt.x));
+    Some((x, f64::from(m.get_magnification())))
+}
+
 /// Wheel: zoom at the pointer; with Shift (or a horizontal wheel) scroll.
+/// A touchpad pinch zooms at the pointer too (issue #200).
 fn bind_mouse(panel: &Panel, state: &Rc<RefCell<State>>) {
-    let state = Rc::clone(state);
     let p = *panel;
-    panel.on_mouse_wheel(move |e| {
-        let ev = match &e {
-            WindowEventData::MouseMotion(m) => &m.event.event,
-            WindowEventData::MouseButton(m) => &m.event.event,
-            WindowEventData::General(g) => g,
-            _ => return,
-        };
-        let delta = ev.get_wheel_delta();
-        if delta == 0 {
+    {
+        let state = Rc::clone(state);
+        panel.on_mouse_wheel(move |e| {
+            let Some(turn) = wheel_turn(&e) else { return };
+            let mut st = state.borrow_mut();
+            let Some(v) = &mut st.view else { return };
+            turn_wheel(v, &turn, turn.x);
+            p.refresh(false, None);
+        });
+    }
+    let state = Rc::clone(state);
+    panel.on_magnify(move |e| {
+        let Some((x, magnification)) = pinch(&e) else {
             return;
-        }
-        let notches = f64::from(ev.get_wheel_rotation()) / f64::from(delta);
-        let x = ev.get_position().map_or(0.0, |pt| f64::from(pt.x));
-        let horizontal = matches!(ev.get_wheel_axis(), MouseWheelAxis::Horizontal);
+        };
         let mut st = state.borrow_mut();
         let Some(v) = &mut st.view else { return };
-        if horizontal || ev.shift_down() {
-            v.scroll_by(-notches * SCROLL_STEP);
-        } else {
-            v.zoom_at(x, ZOOM_STEP.powf(notches));
-        }
+        v.zoom_at(x, pinch_factor(magnification));
         p.refresh(false, None);
     });
 }
@@ -3672,7 +3761,8 @@ fn bind_video(video: &VideoPane, state: &Rc<RefCell<State>>) {
 }
 
 /// The minimap pane: painting, resizing, dragging its frame to scroll the
-/// waveform and dragging beside it to zoom the waveform to that range
+/// waveform, dragging beside it to zoom the waveform to that range, and
+/// wheel and pinch gestures that scroll and zoom the waveform
 /// (`waveform`, which is redrawn after a change; its paint handler
 /// redraws the minimap in turn).
 fn bind_minimap(map: &Panel, waveform: &Panel, state: &Rc<RefCell<State>>) {
@@ -3728,6 +3818,40 @@ fn bind_minimap(map: &Panel, waveform: &Panel, state: &Rc<RefCell<State>>) {
         }
         w.refresh(false, None);
     };
+    // The overview itself never scrolls or zooms, but a wheel or pinch on
+    // it feels like it should move the waveform, so it does: scrolling
+    // exactly as over the waveform, zooming towards the spot of the
+    // recording under the pointer (issue #200).
+    {
+        let state = Rc::clone(state);
+        map.on_mouse_wheel(move |e| {
+            let Some(turn) = wheel_turn(&e) else { return };
+            let mut guard = state.borrow_mut();
+            let st = &mut *guard;
+            let (Some(map), Some(v)) = (&st.minimap, &mut st.view) else {
+                return;
+            };
+            let anchor = map.zoom_anchor(turn.x, v);
+            turn_wheel(v, &turn, anchor);
+            w.refresh(false, None);
+        });
+    }
+    {
+        let state = Rc::clone(state);
+        map.on_magnify(move |e| {
+            let Some((x, magnification)) = pinch(&e) else {
+                return;
+            };
+            let mut guard = state.borrow_mut();
+            let st = &mut *guard;
+            let (Some(map), Some(v)) = (&st.minimap, &mut st.view) else {
+                return;
+            };
+            let anchor = map.zoom_anchor(x, v);
+            v.zoom_at(anchor, pinch_factor(magnification));
+            w.refresh(false, None);
+        });
+    }
     {
         let state = Rc::clone(state);
         map.on_mouse_left_down(move |e| {
@@ -4207,6 +4331,7 @@ mod tests {
             ID_CLEAR_CACHE,
             ID_EXPORT,
             ID_EXPORT_SELECTION,
+            ID_EXPORT_AUDIO,
             ID_SAVE_PROJECT,
             ID_SAVE_PROJECT_AS,
             ID_MOVE_UP,

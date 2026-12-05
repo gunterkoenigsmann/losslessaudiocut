@@ -49,6 +49,7 @@ use std::io::Cursor;
 use std::ops::Range;
 
 use common::{ffmpeg_decode, ffmpeg_decode_with, fixture, temp_file};
+use lac_container::Container;
 use lac_container::mp4::{Mp4Codec, Mp4File, alac};
 use lac_core::{CutPlan, EditList, SourceId, Tags, plan_cuts};
 use proptest::prelude::*;
@@ -562,6 +563,45 @@ fn deletes_join_in_one_stream() {
         let out = write(&src, &f, &p);
         assert_samples_copied(&src, &out, &p);
         assert_decodes_like_source(name, &src, &out, &p);
+    }
+}
+
+/// Phone-style videos (see `tests/mp4_video.rs`) with each sound codec
+/// phones record.
+const VIDEO_FIXTURES: [&str; 5] = [
+    "video_h264_aac.mp4",
+    "video_h264_fragmented.mp4",
+    "video_h264_opus.mp4",
+    "video_h264_pcm.mov",
+    "video_mpeg4_amr.3gp",
+];
+
+/// The audio-only export of a video ([`Container::plan_audio`]) is a file
+/// without the video track whose sound follows oracles 1 to 3 like an
+/// audio file's: sample-exact at the file's ends, joins not moved to
+/// keyframes.
+#[test]
+fn audio_only_cuts_of_videos_drop_the_video() {
+    for name in VIDEO_FIXTURES {
+        let src = fixture(name);
+        let f = open(&src);
+        assert!(f.video().is_some(), "{name}: fixture without video");
+        let len = f.index().total_samples();
+        let single = len / 7..len * 5 / 6;
+        let p = Container::plan_audio(&f, std::slice::from_ref(&single)).expect("plan");
+        assert!(p.iter().all(|p| p.video.is_none()), "{name}");
+        assert!(p[0].is_exact(&single), "{name}: {single:?} {p:?}");
+        // Joins inside the file: where the audio packets are, keyframes
+        // or not.
+        let joined = [0..len / 3, len / 2..len];
+        let q = Container::plan_audio(&f, &joined).expect("plan");
+        assert_eq!(q.len(), 2, "{name}: parts were merged");
+        for plans in [p, q] {
+            let out = write(&src, &f, &plans);
+            let o = assert_samples_copied(&src, &out, &plans);
+            assert!(o.video().is_none(), "{name}: the export has video");
+            assert_decodes_like_source(name, &src, &out, &plans);
+        }
     }
 }
 

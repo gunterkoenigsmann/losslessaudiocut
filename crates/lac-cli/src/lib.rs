@@ -5,6 +5,7 @@
 //! lac cut recording.wav -o out.wav --delete 1:00..1:30 --delete 5:00..
 //! lac cut recording.wav -o out.wav --keep 0:10..3:45
 //! lac cut recording.flac -o part.flac --keep 1:00.. --tag title="Part 2" --tag track=2
+//! lac cut video.mp4 -o short.mp4 --delete 0:10..0:20 --audio-output short.m4a
 //! lac detect recording.mp3 --min-gap 3
 //! lac completions bash > ~/.local/share/bash-completion/completions/lac
 //! ```
@@ -21,7 +22,7 @@ use clap::{CommandFactory, Parser, Subcommand, ValueHint};
 use clap_complete::Shell;
 use lac_analysis::{DetectParams, RegionKind, SplitReason};
 use lac_app::launch::GuiArgs;
-use lac_app::{CutRequest, Source, TagEdits, TimeRange, format_samples};
+use lac_app::{CutRequest, Source, Streams, TagEdits, TimeRange, format_samples};
 use lac_core::{SamplePos, TagField};
 
 #[derive(Parser)]
@@ -75,6 +76,16 @@ enum Command {
         /// repeated; other tags are copied from the input.
         #[arg(long, value_name = "FIELD=VALUE", value_parser = parse_tag)]
         tag: Vec<(TagField, String)>,
+        /// Write only the sound of a video: the same container without
+        /// the video track (name the output `.m4a` for an MP4 or MOV),
+        /// still without re-encoding. Joins then need not move to
+        /// keyframes and are as exact as for an audio file.
+        #[arg(long, conflicts_with = "audio_output")]
+        audio_only: bool,
+        /// Also write the sound of the same cut alone to this file (see
+        /// `--audio-only`): a video and an audio-only version in one go.
+        #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
+        audio_output: Option<PathBuf>,
     },
     /// Suggest pauses to delete and track starts.
     ///
@@ -133,6 +144,7 @@ Examples:
   lac cut recording.wav -o out.wav --delete 1:00..1:30 --delete 5:00..
   lac cut recording.wav -o out.wav --keep 0:10..3:45
   lac cut recording.flac -o part.flac --keep 1:00.. --tag title=\"Part 2\" --tag track=2
+  lac cut video.mp4 -o short.mp4 --delete 0:10..0:20 --audio-output short.m4a
   lac detect recording.mp3 --min-gap 3
   lac completions bash > ~/.local/share/bash-completion/completions/lac";
 
@@ -177,7 +189,24 @@ fn execute(command: Command) -> Result<()> {
             delete,
             keep,
             tag,
-        } => cut(&input, &output, &delete, &keep, &tag),
+            audio_only,
+            audio_output,
+        } => {
+            if audio_output.as_ref() == Some(&output) {
+                anyhow::bail!("--audio-output must name another file than --output");
+            }
+            // (file, streams) to write, in this order.
+            let mut outputs = vec![(
+                output,
+                if audio_only {
+                    Streams::AudioOnly
+                } else {
+                    Streams::All
+                },
+            )];
+            outputs.extend(audio_output.map(|a| (a, Streams::AudioOnly)));
+            cut(&input, &outputs, &delete, &keep, &tag)
+        }
         Command::Detect {
             file,
             min_gap,
@@ -334,9 +363,11 @@ fn parse_tag(s: &str) -> Result<(TagField, String), String> {
     Ok((field, v.to_string()))
 }
 
+/// `lac cut`: writes the cut of `input` to each of `outputs`, with the
+/// tracks it names, and reports what each file contains.
 fn cut(
     input: &Path,
-    output: &Path,
+    outputs: &[(PathBuf, Streams)],
     delete: &[TimeRange],
     keep: &[TimeRange],
     tag: &[(TagField, String)],
@@ -358,29 +389,41 @@ fn cut(
 
     let edits: TagEdits = tag.iter().cloned().collect();
     let tags = (!edits.is_empty()).then(|| edits.apply_to(src.tags()));
-    let kept = src.export(&request, tags.as_ref(), output)?;
+    for (output, streams) in outputs {
+        if *streams == Streams::AudioOnly && src.video().is_none() {
+            println!(
+                "note: {} has no video; writing its sound as usual",
+                input.display()
+            );
+        }
+        let kept = src.export_streams(&request, tags.as_ref(), output, *streams)?;
 
-    // Exactness report: what was asked for and what the file contains.
-    let mut out_len: SamplePos = 0;
-    for k in &kept {
-        let exact = if k.is_exact() { "exact" } else { "widened" };
-        let padding = if k.padding > 0 {
-            format!(", plus {} sample frames of encoder padding", k.padding)
-        } else {
-            String::new()
+        // Exactness report: what was asked for and what the file contains.
+        let mut out_len: SamplePos = 0;
+        for k in &kept {
+            let exact = if k.is_exact() { "exact" } else { "widened" };
+            let padding = if k.padding > 0 {
+                format!(", plus {} sample frames of encoder padding", k.padding)
+            } else {
+                String::new()
+            };
+            println!(
+                "kept {} .. {}  ({exact}{padding})",
+                format_samples(k.actual.start, rate),
+                format_samples(k.actual.end, rate)
+            );
+            out_len += k.output_len();
+        }
+        let what = match streams {
+            Streams::AudioOnly => " (audio only)",
+            Streams::All => "",
         };
         println!(
-            "kept {} .. {}  ({exact}{padding})",
-            format_samples(k.actual.start, rate),
-            format_samples(k.actual.end, rate)
+            "wrote {}{what} ({})",
+            output.display(),
+            format_samples(out_len, rate)
         );
-        out_len += k.output_len();
     }
-    println!(
-        "wrote {} ({})",
-        output.display(),
-        format_samples(out_len, rate)
-    );
     for n in src.cut_notes() {
         println!("note: {n}");
     }

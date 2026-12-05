@@ -37,6 +37,58 @@ pub enum DrawMode {
     Polyline,
 }
 
+/// What one mouse-wheel or touchpad scroll event does to the waveform.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WheelAction {
+    /// Scroll by this many pixels; positive shows later audio
+    /// (see [`WaveformView::scroll_by`]).
+    Scroll(f64),
+    /// Zoom in (positive) or out (negative) by this many notches.
+    Zoom(f64),
+}
+
+/// Maps a wheel event to what it does: a horizontal wheel (tilt wheel,
+/// two-finger sideways swipe) or a vertical one with Shift scrolls, a plain
+/// vertical one zooms.
+///
+/// `notches` is the toolkit's rotation divided by its wheel delta, signed
+/// as wxWidgets reports it on every port: positive is *up* on the vertical
+/// axis but *right* on the horizontal one (wxGTK passes GDK's `delta_x`
+/// on, Win32 `WM_MOUSEHWHEEL` is positive to the right, wxOSX negates
+/// `scrollingDeltaX`). The system has already applied its natural or
+/// classic scrolling setting to these deltas, so mapping each axis the
+/// same way as other applications is what makes us follow that setting
+/// (issue #198). `step` is the number of pixels scrolled per notch.
+pub fn wheel_action(notches: f64, horizontal: bool, shift: bool, step: f64) -> WheelAction {
+    if horizontal {
+        // Right shows what is right of the window: later audio.
+        WheelAction::Scroll(notches * step)
+    } else if shift {
+        // Up stands for left, as in every horizontally scrolling window.
+        WheelAction::Scroll(-notches * step)
+    } else {
+        WheelAction::Zoom(notches)
+    }
+}
+
+/// The zoom factor of one touchpad pinch event (wxWidgets' `wxEVT_MAGNIFY`)
+/// whose magnification is `magnification`: `1 + magnification`, as AppKit
+/// documents for `NSEvent.magnification` (a pinch reports a stream of small
+/// increments, positive while the fingers spread). So spreading zooms in and
+/// pinching zooms out, and a whole gesture multiplies up to how far the
+/// fingers moved. A value of -1 or less (fingers through each other, or a
+/// bogus event) would turn the factor non-positive; it is limited to a
+/// strong zoom-out instead. Not-a-number gives 1, no zoom.
+///
+/// Windows precision touchpads deliver a pinch as Ctrl + vertical wheel
+/// instead, which [`wheel_action`] already turns into a zoom.
+pub fn pinch_factor(magnification: f64) -> f64 {
+    if magnification.is_nan() {
+        return 1.0;
+    }
+    (1.0 + magnification).clamp(0.1, 10.0)
+}
+
 /// Visible range and zoom of a waveform of `total` sample frames.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WaveformView {
@@ -295,6 +347,66 @@ mod tests {
     use super::*;
     use lac_core::{AudioStreamInfo, PacketFlags, PacketIndex, PacketInfo};
     use lac_peaks::PeakBuilder;
+
+    #[test]
+    fn a_horizontal_wheel_to_the_right_shows_later_audio() {
+        // Issue #198: this used to scroll the other way.
+        let mut v = WaveformView::new(100_000, 100);
+        v.zoom_at(0.0, 10.0);
+        let WheelAction::Scroll(dx) = wheel_action(1.0, true, false, 40.0) else {
+            panic!("a horizontal wheel scrolls");
+        };
+        assert_eq!(dx, 40.0);
+        v.scroll_by(dx);
+        assert!(v.visible().start > 0);
+        // And to the left back again.
+        assert_eq!(
+            wheel_action(-1.0, true, false, 40.0),
+            WheelAction::Scroll(-40.0)
+        );
+        // Shift does not turn a horizontal wheel around.
+        assert_eq!(
+            wheel_action(1.0, true, true, 40.0),
+            WheelAction::Scroll(40.0)
+        );
+    }
+
+    #[test]
+    fn spreading_fingers_zooms_in_and_pinching_zooms_out() {
+        assert_eq!(pinch_factor(0.0), 1.0);
+        assert_eq!(pinch_factor(0.25), 1.25);
+        assert_eq!(pinch_factor(-0.2), 0.8);
+        // Never a factor zoom_at would ignore or turn around.
+        assert_eq!(pinch_factor(-1.0), 0.1);
+        assert_eq!(pinch_factor(-5.0), 0.1);
+        assert_eq!(pinch_factor(f64::NAN), 1.0);
+        assert_eq!(pinch_factor(f64::INFINITY), 10.0);
+        // The pinch zooms at the pointer like the wheel does.
+        let mut v = WaveformView::new(10_000, 100);
+        v.zoom_at(50.0, pinch_factor(1.0));
+        assert_eq!(v.samples_per_pixel(), 50.0);
+        assert_eq!(v.visible(), 2500..7500);
+    }
+
+    #[test]
+    fn a_vertical_wheel_zooms_or_with_shift_scrolls_up_to_the_left() {
+        assert_eq!(
+            wheel_action(2.0, false, false, 40.0),
+            WheelAction::Zoom(2.0)
+        );
+        assert_eq!(
+            wheel_action(-1.0, false, false, 40.0),
+            WheelAction::Zoom(-1.0)
+        );
+        assert_eq!(
+            wheel_action(1.0, false, true, 40.0),
+            WheelAction::Scroll(-40.0)
+        );
+        assert_eq!(
+            wheel_action(-1.0, false, true, 40.0),
+            WheelAction::Scroll(40.0)
+        );
+    }
 
     #[test]
     fn pixel_spans_are_clipped_and_never_vanish() {

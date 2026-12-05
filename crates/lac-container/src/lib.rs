@@ -106,6 +106,22 @@ pub trait Container: Send {
     fn plan(&self, ranges: &[Range<SamplePos>]) -> std::result::Result<Vec<CutPlan>, PlanError> {
         plan_cuts(self.index(), self.capabilities(), ranges)
     }
+    /// Plans an export of the sound alone: the joined audio of the kept
+    /// `ranges` (sorted, not overlapping), without the video track.
+    ///
+    /// The plans carry no video parts, and [`Container::write_cut`] writes
+    /// a file without a video track for such plans (same container, so
+    /// still without re-encoding). Since no keyframe constrains the
+    /// joins, they are as exact as for an audio file of the codec; a
+    /// video export of the same ranges ([`Container::plan`]) may keep a
+    /// little more around joins. For files without video this is the same
+    /// as [`Container::plan`].
+    fn plan_audio(
+        &self,
+        ranges: &[Range<SamplePos>],
+    ) -> std::result::Result<Vec<CutPlan>, PlanError> {
+        plan_cuts(self.index(), self.capabilities(), ranges)
+    }
     /// Notes that apply to every cut of this file, for the export report:
     /// where a cut decodes differently in some players although every
     /// packet is copied verbatim (codec noise from a random generator, see
@@ -121,6 +137,9 @@ pub trait Container: Send {
     /// format; without, it keeps the source's tags (copied verbatim where
     /// the format allows). Either way the source's pictures and other
     /// binary tag data are kept; see [`tags`] and each format module.
+    ///
+    /// The video track is written only if `plans` have video parts, so
+    /// plans from [`Container::plan_audio`] give an audio-only file.
     fn write_cut(
         &self,
         r: &mut dyn ReadSeek,
@@ -681,3 +700,9 @@ pub enum ContainerError {
 
 /// Convenience alias for results of this crate.
 pub type Result<T> = std::result::Result<T, ContainerError>;
+
+/// Compiles and runs the examples in `README.md` (the crate's page on
+/// crates.io) as doctests, so that they cannot go stale.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

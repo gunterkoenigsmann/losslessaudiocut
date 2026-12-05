@@ -5,14 +5,15 @@
 A lossless audio cutter in Rust: delete parts of a recording, join the rest
 or split it into tracks, without ever re-encoding lossy audio.
 
-Status: version 1.2. WAV, AIFF, FLAC, Ogg (Vorbis, Opus, Speex), MP3,
+Status: version 1.3. WAV, AIFF, FLAC, Ogg (Vorbis, Opus, Speex), MP3,
 MP4/M4A/3GP/MOV (AAC, ALAC, Opus, AMR, PCM), raw AAC (ADTS), AC-3 and Matroska/WebM (Opus, with VP8, VP9, AV1, H.264 or HEVC video) cutting work from the command
 line and in the wxWidgets GUI (waveform, zoom, select, delete, split into
 tracks, undo, export, playback of the result, scrubbing, playback speed, a
 track list with per-track tags). Since 1.1 videos are cut too, keeping
 their picture without re-encoding it, with a video preview and a strip of
 keyframe pictures. Since 1.2 `pip install losslessaudiocut` brings the
-command line tool and a Python API. See
+command line tool and a Python API. Since 1.3 a video cut can also be
+exported as sound alone, and the libraries on crates.io are LGPL. See
 [`docs/architecture.md`](docs/architecture.md) for the design.
 
 ## Install
@@ -44,6 +45,16 @@ the package for your system from the
 [releases page](https://github.com/gunterkoenigsmann/losslessaudiocut/releases);
 see [`docs/release.md`](docs/release.md) for what each contains.
 
+As a Rust library: the format-independent data model and cut planning
+(`lac-core`) and the demuxers and muxers (`lac-container`) are on
+crates.io. They are pure Rust; decoding to PCM is not part of them. See
+[`docs/crates-io.md`](docs/crates-io.md).
+
+```toml
+[dependencies]
+lac-container = "1.3"
+```
+
 ## GUI
 
 ```sh
@@ -55,8 +66,13 @@ files opened from the Finder arrive as an "open documents" event, which the
 program handles the same way. If edits are not exported yet, it asks before
 switching to the new file.
 
-Mouse wheel zooms at the pointer, Shift + wheel (or a horizontal wheel)
-scrolls; View menu: zoom in (Ctrl++), out (Ctrl+-), to fit (Ctrl+0).
+Mouse wheel zooms at the pointer, Shift + wheel (or a horizontal wheel,
+such as a sideways two-finger swipe on a touchpad) scrolls, in the
+direction the system's natural or classic scrolling setting gives. A
+touchpad pinch zooms at the pointer too (macOS and Windows; not yet on
+Linux, issue #201). Wheel, swipe and pinch over the minimap act on the
+waveform the same way, zooming towards the spot under the pointer.
+View menu: zoom in (Ctrl++), out (Ctrl+-), to fit (Ctrl+0).
 
 Drag with the left mouse button to select, Shift+click to move the nearer
 edge of the selection. Edit menu: delete the selection (Del), restore deleted
@@ -193,7 +209,12 @@ A strip under the waveform shows the picture at each keyframe.
 Exports keep the video without re-encoding it: the file's start and end
 are exact to the frame, and where a part was deleted the video continues
 at the next keyframe, with the sound following it to within half an
-audio frame.
+audio frame. *File > Export audio only* writes the sound of the same cut
+alone (an MP4 or MOV becomes an `.m4a`, a Matroska an `.mka`), also
+without re-encoding and with joins as exact as for an audio file; export
+twice for a video and an audio-only version. On the command line,
+`lac cut video.mp4 -o short.mp4 --delete 0:10..0:20 --audio-output
+short.m4a` writes both in one go, `--audio-only` just the sound.
 
 A right click (or the menu key) opens a menu for the place clicked. In the
 selection it offers to make the selection a new track, to fit the track
@@ -305,4 +326,6 @@ built by CI when a version tag is pushed; see
 
 ## License
 
-GPL-3.0-or-later
+GPL-3.0-or-later. The library crates `lac-core` and `lac-container`
+(published on crates.io, see [`docs/crates-io.md`](docs/crates-io.md)) are
+LGPL-3.0-or-later, so that programs under other licenses can use them.

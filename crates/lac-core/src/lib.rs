@@ -17,7 +17,8 @@
 //!   timescale ([`MediaTime`], [`rescale`]), and keeping audio and video
 //!   in sync when cutting both ([`plan_av_cuts`]).
 //!
-//! See `docs/architecture.md` in the repository for the overall design.
+//! See [`docs/architecture.md`](https://github.com/gunterkoenigsmann/losslessaudiocut/blob/main/docs/architecture.md)
+//! in the repository for the overall design.
 
 mod av;
 mod edit;
@@ -44,3 +45,9 @@ pub use video::{
 /// program use this integer type; floating-point seconds only exist in user
 /// interfaces, so that rounding can never move a cut.
 pub type SamplePos = u64;
+
+/// Compiles and runs the examples in `README.md` (the crate's page on
+/// crates.io) as doctests, so that they cannot go stale.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

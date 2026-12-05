@@ -92,6 +92,6 @@ pub mod waveform;
 
 /// Returned by progress callbacks such as [`Source::analyze`] to go on or stop.
 pub use lac_decode::Flow;
-pub use session::{AppError, CutRequest, KeptRange, Source};
+pub use session::{AppError, CutRequest, KeptRange, Source, Streams};
 pub use tag_edits::TagEdits;
 pub use time::{TimeError, TimeRange, TimeSpec, format_samples};

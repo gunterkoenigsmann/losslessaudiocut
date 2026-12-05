@@ -35,6 +35,31 @@ jobs:
       - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
 
+  # The library crates published on crates.io (lac-core, lac-container,
+  # docs/crates-io.md): their metadata and versions are consistent,
+  # `cargo publish --dry-run` builds each from its packaged sources (so a
+  # release tag cannot fail on crates.io for a reason a PR could have
+  # shown), and cargo-semver-checks warns about breaking API changes,
+  # which need a major release. Also builds them with their declared
+  # minimum Rust version.
+  crates-io:
+    name: crates.io dry run
+    runs-on: ubuntu-latest
+    # Two small pure-Rust crates: about a minute.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+      - run: packaging/crates-io.sh check
+      # Keep in sync with `rust-version` in both crates' Cargo.toml.
+      - uses: dtolnay/rust-toolchain@1.88
+      - name: Build with the minimum supported Rust version
+        run: cargo +1.88 check --locked -p lac-core -p lac-container --all-targets
+
   # Short fuzzing run of every demuxer/muxer target (see fuzz/Cargo.toml):
   # malformed files must give an error, never a panic, hang or OOM. The
   # committed test fixtures are the seed corpus. A crash uploads the

@@ -107,8 +107,12 @@ development version such as `0.1.0-dev.20261104.b46df06`.
 
 ## Making a release
 
-1. Set `version` in `[workspace.package]` of `Cargo.toml` to `X.Y.Z`, in a
-   PR, and merge it.
+1. Set `version` in `[workspace.package]` of `Cargo.toml` to `X.Y.Z`, and
+   the `=X.Y.Z` of `lac-core` and `lac-container` in
+   `[workspace.dependencies]` (CI checks that they match), in a PR, and
+   merge it. If a merged PR since the last release broke the library API
+   (a "Breaking API change" warning in its CI run, see
+   [`crates-io.md`](crates-io.md)), it has to be a major release.
 2. Tag the merge commit on `main` and push the tag:
    ```sh
    git checkout main && git pull
@@ -133,6 +137,9 @@ development version such as `0.1.0-dev.20261104.b46df06`.
 5. The same tag publishes the Python package to PyPI (`python.yml`, version
    `X.Y.Z`, or `X.Y.ZrcN` for a `-rcN` tag); see
    [`python.md`](python.md) for the one-time PyPI setup.
+6. And it publishes the library crates `lac-core` and `lac-container`
+   `X.Y.Z` on crates.io (not for pre-releases); see
+   [`crates-io.md`](crates-io.md), also for the one-time setup.
 
 ## Unsigned packages
 
