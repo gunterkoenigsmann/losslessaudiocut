@@ -289,6 +289,49 @@ struct Shared {
     error: Option<String>,
 }
 
+/// A change of the video pane's visibility, see [`AutoVideoPane`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaneChange {
+    /// Show the pane: the file has a video track.
+    Show,
+    /// Hide the pane: there is no file, or it has no video track.
+    Hide,
+}
+
+/// Shows the video pane for a file with a video track and hides it for
+/// one without, once per file: after that the pane is the user's, who may
+/// close it while watching a video or open it for an audio file. The
+/// state before the first file counts as a file without video, so an empty
+/// window does not show an empty pane that a stored layout left open.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct AutoVideoPane {
+    /// The pane was set for the current file (or for no file).
+    decided: bool,
+}
+
+impl AutoVideoPane {
+    /// A new file is opened: decide again once it is known whether it
+    /// has a video track.
+    pub fn new_file(&mut self) {
+        self.decided = false;
+    }
+
+    /// What to do with the pane, given whether the current file has a
+    /// video track (`None` while that is not known yet). Returns a
+    /// change only once per file.
+    pub fn decide(&mut self, has_video: Option<bool>) -> Option<PaneChange> {
+        if self.decided {
+            return None;
+        }
+        let change = match has_video? {
+            true => PaneChange::Show,
+            false => PaneChange::Hide,
+        };
+        self.decided = true;
+        Some(change)
+    }
+}
+
 /// A background thread decoding the pictures of one file's video track
 /// on request. Only the latest request matters: requests that pile up
 /// while the thread is busy are dropped in favour of the newest one.
@@ -432,6 +475,24 @@ mod tests {
     use super::*;
     use lac_core::{VideoCodec, VideoFrame, VideoStreamInfo};
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn the_pane_follows_the_file_once() {
+        let mut auto = AutoVideoPane::default();
+        // Before any file: hidden, once.
+        assert_eq!(auto.decide(Some(false)), Some(PaneChange::Hide));
+        assert_eq!(auto.decide(Some(false)), None);
+        // A video file: nothing while it is being opened, then shown once,
+        // so the user can close the pane again.
+        auto.new_file();
+        assert_eq!(auto.decide(None), None);
+        assert_eq!(auto.decide(Some(true)), Some(PaneChange::Show));
+        assert_eq!(auto.decide(Some(true)), None);
+        // An audio file hides it, once, so the user may show it again.
+        auto.new_file();
+        assert_eq!(auto.decide(Some(false)), Some(PaneChange::Hide));
+        assert_eq!(auto.decide(Some(false)), None);
+    }
 
     /// 10 frames of 3000 ticks at 90 kHz (30 fps), in display order.
     fn index() -> VideoIndex {

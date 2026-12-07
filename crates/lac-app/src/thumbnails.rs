@@ -68,6 +68,44 @@ pub fn strip_layout(
     out
 }
 
+/// Where to mark the keyframes in a waveform `width` pixels wide, given
+/// the x position of every clean start of the track in timeline order:
+/// a video can only be joined at a clean start (`docs/architecture.md`,
+/// section 13), so once the view is zoomed in far enough, each of them
+/// gets a line. The strip shows a picture only at some of them, so the
+/// lines show the cut points the pictures leave out.
+///
+/// Returns the visible positions (in `0..width`), or nothing if they are
+/// closer than `min_spacing` pixels on average: then the lines would
+/// merge into a block. It is all or none, so a missing line always means
+/// "not zoomed in enough", never "no keyframe here".
+pub fn keyframe_marks(
+    xs: impl IntoIterator<Item = f64>,
+    min_spacing: f64,
+    width: f64,
+) -> Option<Vec<f64>> {
+    // More than this many lines in the window are too dense; stop
+    // counting there, as a long video has thousands of keyframes.
+    let most = if min_spacing > 0.0 {
+        (width / min_spacing).floor().max(0.0) as usize
+    } else {
+        usize::MAX
+    };
+    let mut out = Vec::new();
+    for x in xs {
+        if x >= width {
+            break;
+        }
+        if x >= 0.0 {
+            if out.len() == most {
+                return None;
+            }
+            out.push(x);
+        }
+    }
+    Some(out)
+}
+
 /// One request: the pictures at `times` (presentation times of
 /// keyframes), `height` pixels high.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -292,6 +330,35 @@ mod tests {
     /// Keyframes every 30 pixels, `n` of them, starting at `x0`.
     fn every_30(x0: f64, n: i64) -> Vec<(MediaTime, f64)> {
         (0..n).map(|i| (i, x0 + 30.0 * i as f64)).collect()
+    }
+
+    #[test]
+    fn keyframes_are_marked_once_zoomed_in() {
+        let xs = |step: f64, n: usize| (0..n).map(move |i| -25.0 + step * i as f64);
+        // 30 pixels apart: all visible ones get a line, the one left of
+        // the window and those right of it none.
+        assert_eq!(
+            keyframe_marks(xs(30.0, 10), 8.0, 100.0),
+            Some(vec![5.0, 35.0, 65.0, 95.0])
+        );
+        // 5 pixels apart: 20 lines in 100 pixels are too dense for 8.
+        assert_eq!(keyframe_marks(xs(5.0, 1000), 8.0, 100.0), None);
+        // Exactly as many as fit: 100 / 10.
+        let ten: Vec<f64> = (0..10).map(|i| 10.0 * f64::from(i)).collect();
+        assert_eq!(keyframe_marks(ten.clone(), 10.0, 100.0), Some(ten));
+        // None in view (between two far apart keyframes): nothing to draw.
+        assert_eq!(keyframe_marks([-50.0, 150.0], 8.0, 100.0), Some(vec![]));
+    }
+
+    #[test]
+    fn uneven_keyframes_count_on_average() {
+        // Two keyframes close together amid sparse ones still get lines:
+        // it is the density that matters, not the closest pair.
+        let xs = [10.0, 12.0, 60.0, 110.0, 160.0];
+        assert_eq!(
+            keyframe_marks(xs, 8.0, 200.0),
+            Some(vec![10.0, 12.0, 60.0, 110.0, 160.0])
+        );
     }
 
     #[test]
