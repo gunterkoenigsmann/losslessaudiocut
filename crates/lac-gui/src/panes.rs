@@ -278,6 +278,15 @@ impl Panes {
         }
     }
 
+    /// Hides `pane` (if shown).
+    pub fn hide(&self, pane: Pane) {
+        if self.is_shown(pane) {
+            self.aui.set_pane_shown(pane.name(), false);
+            self.aui.update();
+            self.sync_menu();
+        }
+    }
+
     /// Shows `pane` if hidden, else hides it.
     pub fn toggle(&self, pane: Pane) {
         // Ask the manager rather than the menu's check mark: a keyboard

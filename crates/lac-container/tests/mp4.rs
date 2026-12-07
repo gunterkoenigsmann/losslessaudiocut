@@ -431,6 +431,21 @@ fn truncated_and_damaged_files_do_not_panic() {
     assert!(Mp4File::open(&mut Cursor::new(&src[..src.len() / 2])).is_err());
 }
 
+/// An AMR sample whose `stts` duration is near `u32::MAX` must not
+/// overflow when it is rounded up to whole frames (found by the `mp4` fuzz
+/// target): the file is malformed, opening it is an error or a warning,
+/// never a panic.
+#[test]
+fn huge_amr_sample_duration_does_not_panic() {
+    let mut src = fixture("mp4_amrnb_8k.3gp");
+    let stts = src.windows(4).position(|w| w == b"stts").expect("stts box");
+    // ISO/IEC 14496-12 8.6.1.2: type, version and flags, entry_count, then
+    // (sample_count, sample_delta) pairs; the first entry's sample_delta.
+    let delta = stts + 4 + 4 + 4 + 4;
+    src[delta..delta + 4].copy_from_slice(&u32::MAX.to_be_bytes());
+    let _ = Mp4File::open(&mut Cursor::new(&src));
+}
+
 /// A recording that was interrupted while it was written in fragments
 /// keeps every complete fragment (the reason recorders fragment).
 #[test]

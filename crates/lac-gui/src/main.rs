@@ -93,10 +93,11 @@ use lac_app::perspective::Perspective;
 use lac_app::playback::End;
 use lac_app::project::Project;
 use lac_app::recent_files::RecentFiles;
+use lac_app::tag_clipboard::{PasteError, TagClip};
 use lac_app::theme::{ListPalette, Theme};
-use lac_app::thumbnails::{ThumbnailLoader, strip_layout, thumbnail_width};
+use lac_app::thumbnails::{ThumbnailLoader, keyframe_marks, strip_layout, thumbnail_width};
 use lac_app::track_list::Bound;
-use lac_app::video::{Image, Output, VideoLoader};
+use lac_app::video::{AutoVideoPane, Image, Output, PaneChange, VideoLoader};
 use lac_app::waveform::{DrawMode, WaveformView, WheelAction, pinch_factor, wheel_action};
 use lac_app::{Streams, format_samples};
 use lac_core::{SamplePos, Tags};
@@ -132,6 +133,14 @@ const ID_NEXT_FRAME: Id = ID_HIGHEST + 42;
 const ID_PREVIOUS_FRAME: Id = ID_HIGHEST + 43;
 /// File > Export audio only: the sound of a video, without its pictures.
 const ID_EXPORT_AUDIO: Id = ID_HIGHEST + 44;
+/// Edit > Copy tags and Paste tags: wxWidgets' standard ids `wxID_COPY`
+/// (5032) and `wxID_PASTE` (5033), which wxdragon does not name. With
+/// them a text control that is being typed into (a cell of the track
+/// list, the selection fields) keeps copying and pasting its own text
+/// where the platform sends the command there first (macOS); GTK and
+/// Windows give a focused text control the keys before the menu anyway.
+const ID_COPY_TAGS: Id = 5032;
+const ID_PASTE_TAGS: Id = 5033;
 const ID_UNDO: Id = ID_HIGHEST + 7;
 const ID_REDO: Id = ID_HIGHEST + 8;
 const ID_DELETE: Id = ID_HIGHEST + 9;
@@ -287,6 +296,8 @@ const TRACK: Colour = Colour::rgb(0xd0, 0x8c, 0xe8);
 const RULER_BACKGROUND: Colour = Colour::rgb(0x2a, 0x2f, 0x36);
 /// Tick marks of the time ruler.
 const RULER_TICK: Colour = Colour::rgb(0x8a, 0x94, 0x9e);
+/// Lines across the waveform at a video's keyframes, where it can be cut.
+const KEYFRAME: Colour = Colour::rgb(0x5c, 0x68, 0x74);
 /// Labels of the time ruler.
 const RULER_TEXT: Colour = Colour::rgb(0xc0, 0xc6, 0xcc);
 /// The position being played.
@@ -359,6 +370,9 @@ struct State {
     timeline: Timeline,
     /// The scrub in progress while the right button is held.
     scrub: Option<Scrub>,
+    /// Whether the waveform pages along with the playhead, paused while
+    /// the user looks elsewhere during playback.
+    follower: lac_app::follow::PlayheadFollower,
     /// Playback speed; kept when another file is opened.
     speed: Speed,
     /// The toolbar, whose speed selector shows `speed`.
@@ -407,6 +421,9 @@ struct State {
     surfaces: surface::Surfaces,
     /// The track list under the waveform.
     grid: Option<Grid>,
+    /// What Edit > Copy tags put on the clipboard last, with its fields,
+    /// so that pasting it puts each value into the field it came from.
+    tag_clip: Option<TagClip>,
     /// The dockable panes around the waveform.
     panes: Option<Panes>,
     /// Selection fields and play clock.
@@ -426,9 +443,9 @@ struct State {
     /// What the video pane draws: decoded planes with OpenGL, RGB
     /// otherwise (see `video_pane`).
     video_output: Output,
-    /// The video pane was shown for the file opened last (once, so the
-    /// user can close it again).
-    video_pane_offered: bool,
+    /// Shows the video pane for a file with video and hides it for one
+    /// without, once per file, so the user can change that again.
+    video_pane: AutoVideoPane,
     /// Decodes the pictures at the keyframes of a video file for the
     /// strip under the waveform.
     thumbnails: Option<ThumbnailLoader>,
@@ -483,7 +500,7 @@ impl State {
         self.video_loader = Some(VideoLoader::start(&path, self.video_output));
         self.video_seen = None;
         self.video_picture = None;
-        self.video_pane_offered = false;
+        self.video_pane.new_file();
         self.thumbnails = Some(ThumbnailLoader::start(&path));
         self.thumbnails_seen = 0;
         let path_for_analysis = path.clone();
@@ -900,25 +917,34 @@ impl State {
         }
     }
 
-    /// Timer: stops at the end and keeps the playhead in view. Returns
-    /// whether to redraw.
+    /// Timer: stops at the end and keeps the playhead in view unless the
+    /// user moved the view away from it. Returns whether to redraw.
     fn poll_player(&mut self) -> bool {
         self.poll_scrub();
         let Some(p) = &self.player else { return false };
         if !p.engine().is_playing() {
+            // The next playback follows its playhead again.
+            self.follower.reset();
             return false;
         }
         if p.engine().at_end() {
             p.engine().pause();
+            self.follower.reset();
             return true;
         }
         // While scrubbing the pointer leads; paging would pull the
         // waveform away under it.
-        if let (None, Some(pos), Some(v)) = (&self.scrub, self.playhead(), &mut self.view)
-            && !v.visible().contains(&pos)
+        if self.scrub.is_some() {
+            self.follower.reset();
+            return true;
+        }
+        if let (Some(pos), Some(v)) = (self.playhead(), &mut self.view)
+            // Pages along, playhead at the left edge, unless the user
+            // moved the view away from it (see `lac_app::follow`).
+            && let Some(start) = self.follower.tick(v.visible(), pos)
         {
-            // Page along, playhead at the left edge.
-            v.scroll_to(pos);
+            v.scroll_to(start);
+            self.follower.scrolled(v.visible());
         }
         true
     }
@@ -1017,10 +1043,10 @@ impl State {
 
     /// Timer: asks for the picture at the playhead (or the cursor) and
     /// takes a newly decoded one, delivered as `output` (what the pane can
-    /// draw). Returns whether the video pane needs
-    /// redrawing, and whether it should be shown because a file with a
-    /// video track was just opened.
-    fn poll_video(&mut self, output: Output) -> (bool, bool) {
+    /// draw). Returns whether the video pane needs redrawing, and whether
+    /// it should be shown or hidden because a file with or without a video
+    /// track was just opened (see [`AutoVideoPane`]).
+    fn poll_video(&mut self, output: Output) -> (bool, Option<PaneChange>) {
         // The pane draws with bitmaps once its GPU renderer failed.
         if output != self.video_output {
             self.video_output = output;
@@ -1031,13 +1057,16 @@ impl State {
         let pos = self
             .playhead()
             .or_else(|| self.editor.as_ref().map(Editor::cursor));
-        let Some(loader) = &self.video_loader else {
-            return (false, false);
+        let has_video = match &self.video_loader {
+            None => Some(false),
+            Some(l) if l.track().is_some() => Some(true),
+            Some(l) if l.has_no_video() => Some(false),
+            Some(_) => None,
         };
-        let show = !self.video_pane_offered && loader.track().is_some();
-        if show {
-            self.video_pane_offered = true;
-        }
+        let change = self.video_pane.decide(has_video);
+        let Some(loader) = &self.video_loader else {
+            return (false, change);
+        };
         if let Some(pos) = pos {
             loader.request(pos);
         }
@@ -1055,7 +1084,7 @@ impl State {
             }
             None => false,
         };
-        (repaint, show)
+        (repaint, change)
     }
 
     /// Next/Previous video frame: moves the cursor to the start of the
@@ -1509,14 +1538,17 @@ fn main() {
                 if let Some(msg) = &autosave {
                     report(&frame, msg);
                 }
-                let (repaint_video, show_video) = state.borrow_mut().poll_video(video.output());
+                let (repaint_video, pane_change) = state.borrow_mut().poll_video(video.output());
                 // Copied out first: showing the pane lays out the window,
                 // whose size handlers borrow the state.
                 let panes = state.borrow().panes;
-                if show_video && let Some(p) = panes {
-                    p.show(Pane::Video);
+                if let (Some(change), Some(p)) = (pane_change, panes) {
+                    match change {
+                        PaneChange::Show => p.show(Pane::Video),
+                        PaneChange::Hide => p.hide(Pane::Video),
+                    }
                 }
-                if repaint_video || show_video {
+                if repaint_video || pane_change == Some(PaneChange::Show) {
                     video.refresh();
                 }
                 offer_recovery(&frame, &state);
@@ -1674,6 +1706,16 @@ fn menu_bar(options: Options) -> MenuBar {
             ID_ALL_TRACKS,
             &tr_menu("Use for all trac&ks\tCtrl+Shift+A"),
             &tr("Give every track the value of the selected cell of the track list"),
+        )
+        .append_item(
+            ID_COPY_TAGS,
+            &tr_menu("&Copy tags\tCtrl+C"),
+            &tr("Copy the selected cells of the track list"),
+        )
+        .append_item(
+            ID_PASTE_TAGS,
+            &tr_menu("Paste ta&gs\tCtrl+V"),
+            &tr("Paste copied tags into the same fields of the selected tracks"),
         )
         .append_separator()
         .append_item(
@@ -1914,6 +1956,11 @@ fn command(f: &Frame, panel: &Panel, state: &Rc<RefCell<State>>, id: Id, checked
         rename_track(&f, state);
     } else if id == ID_ALL_TRACKS {
         use_for_all_tracks(&f, state);
+    } else if id == ID_COPY_TAGS {
+        copy_tags(&f, state);
+        return;
+    } else if id == ID_PASTE_TAGS {
+        paste_tags(&f, state);
     } else if id == ID_CLEAR_CACHE {
         let cache = state.borrow().cache.clone();
         let msg = match cache.map(|c| c.clear()) {
@@ -2940,6 +2987,66 @@ fn use_for_all_tracks(frame: &Frame, state: &Rc<RefCell<State>>) {
     }
 }
 
+/// Edit > Copy tags: puts the track list's selected tag cells (or the
+/// cursor's) on the clipboard as tab-separated text, and remembers their
+/// fields for Edit > Paste tags.
+fn copy_tags(frame: &Frame, state: &Rc<RefCell<State>>) {
+    let msg = {
+        let mut st = state.borrow_mut();
+        let (Some(g), Some(ed)) = (st.grid, &st.editor) else {
+            return report(frame, &tr("open a file first"));
+        };
+        let tags = st.tags.clone().unwrap_or_default();
+        let rows = lac_app::track_list::rows(ed, &tags, st.rate.unwrap_or(1));
+        match TagClip::copy(&rows, |r, c| track_list::tag_cell_picked(&g, r, c)) {
+            Some(clip) if Clipboard::get().set_text(&clip.to_text()) => {
+                let msg = trf(
+                    "copied {cells} tag(s) of {tracks} track(s)",
+                    &[
+                        ("cells", &clip.fields.len()),
+                        ("tracks", &clip.values.len()),
+                    ],
+                );
+                st.tag_clip = Some(clip);
+                msg
+            }
+            Some(_) => tr("could not use the clipboard").into_owned(),
+            None => tr("select a tag in the track list first").into_owned(),
+        }
+    };
+    report(frame, &msg);
+}
+
+/// Edit > Paste tags: pastes the clipboard into the selected rows of the
+/// track list. What the list copied itself goes into the fields it came
+/// from; other text is laid out from the cursor's column on.
+fn paste_tags(frame: &Frame, state: &Rc<RefCell<State>>) {
+    let text = Clipboard::get().get_text().unwrap_or_default();
+    let msg = {
+        let mut st = state.borrow_mut();
+        let st = &mut *st;
+        let (Some(g), Some(ed)) = (st.grid, &mut st.editor) else {
+            return report(frame, &tr("open a file first"));
+        };
+        let tags = st.tags.clone().unwrap_or_default();
+        let clip = TagClip::for_text(&text, st.tag_clip.as_ref(), track_list::paste_column(&g));
+        match clip.paste(ed, &tags, &track_list::paste_rows(&g)) {
+            Ok(0) => tr("the tracks have these tags already").into_owned(),
+            Ok(n) => trf(
+                "pasted tags into {n} track(s); Ctrl+Z takes them back",
+                &[("n", &n)],
+            ),
+            Err(PasteError::Empty) => tr("the clipboard holds nothing to paste").into_owned(),
+            Err(PasteError::NoTarget) => tr("select the tracks to paste into first").into_owned(),
+            Err(PasteError::Value { field, error }) => trf(
+                "nothing pasted: {field}: {error}",
+                &[("field", &tr(field.label())), ("error", &error)],
+            ),
+        }
+    };
+    report(frame, &msg);
+}
+
 /// Closing the window: offers to keep unexported edits, and lets a running
 /// export finish so that it does not leave a truncated file.
 fn bind_close(frame: &Frame, state: &Rc<RefCell<State>>) {
@@ -3568,6 +3675,23 @@ fn bind_paint(panel: &Panel, state: &Rc<RefCell<State>>) {
         dc.set_pen(ZERO_LINE, 1, PenStyle::Solid);
         for l in &lanes {
             dc.draw_line(0, l.centre(), size.width, l.centre());
+        }
+        // A video's keyframes, the only places it can be joined at, as
+        // dotted lines under the waveform once zoomed in far enough.
+        if let Some(track) = thumbnails.and_then(ThumbnailLoader::track) {
+            let xs = track
+                .index
+                .clean_start_times()
+                .map(|t| view.sample_to_x(track.clock.position_of(t)));
+            if let Some(marks) =
+                keyframe_marks(xs, metrics.keyframe_spacing(), f64::from(view.width()))
+            {
+                dc.set_pen(KEYFRAME, 1, PenStyle::Dot);
+                for x in marks {
+                    let x = x.round() as i32;
+                    dc.draw_line(x, 0, x, size.height - below);
+                }
+            }
         }
         // Zoomed in below packet resolution: draw from decoded samples once
         // they are there, until then from the summary.

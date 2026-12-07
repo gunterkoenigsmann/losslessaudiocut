@@ -36,6 +36,9 @@ const TOOLTIP_REACH: f64 = 3.0;
 const THUMBNAIL_STRIP: f64 = 48.0;
 /// Room between two keyframe pictures, in DIPs.
 const THUMBNAIL_GAP: f64 = 4.0;
+/// Least average distance between keyframe lines across the waveform, in
+/// DIPs: closer, they would merge into a block and hide the waveform.
+const KEYFRAME_SPACING: f64 = 8.0;
 /// How far the pointer may move while the right button is down for it to
 /// still be a click rather than a scrub, in DIPs.
 const CLICK_SLOP: f64 = 4.0;
@@ -108,6 +111,12 @@ impl Metrics {
     /// Least room between two keyframe pictures in their strip.
     pub fn thumbnail_gap(&self) -> f64 {
         THUMBNAIL_GAP * self.scale
+    }
+
+    /// Least average distance between the keyframe lines across the
+    /// waveform (see [`keyframe_marks`](crate::thumbnails::keyframe_marks)).
+    pub fn keyframe_spacing(&self) -> f64 {
+        KEYFRAME_SPACING * self.scale
     }
 
     /// Length of a labelled ruler tick.

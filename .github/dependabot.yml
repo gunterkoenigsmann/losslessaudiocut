@@ -13,6 +13,12 @@ updates:
     groups:
       github-actions:
         patterns: ["*"]
+    ignore:
+      # This action's tags name Rust toolchains, not releases of the action:
+      # `@1.88` installs Rust 1.88, our minimum supported version (see the
+      # MSRV step in ci.yml). Dependabot took `@1.120` for a newer action
+      # and broke that step (PR #196); `@stable` needs no updates.
+      - dependency-name: "dtolnay/rust-toolchain"
 
   # Only major bumps (which may need code changes). Semver-compatible
   # updates of all crates, transitive ones included, come from the weekly

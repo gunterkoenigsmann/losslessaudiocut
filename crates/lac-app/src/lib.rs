@@ -14,6 +14,7 @@
 //!   and exporting a cut of it.
 //! - [`waveform`]: the waveform display's view model (zoom, scroll,
 //!   pixel columns).
+//! - [`follow`]: whether the waveform pages along with the playhead.
 //! - [`peak_job`]: building the waveform summary in a background thread.
 //! - [`editor`]: selection, deletions and undo of one recording.
 //! - [`export_job`]: writing a cut in a background thread.
@@ -49,6 +50,8 @@
 //! - [`theme`]: light or dark windows, and the track list's colours in each.
 //! - [`metrics`]: sizes of the waveform window's marks, scaled to the
 //!   screen.
+//! - [`tag_clipboard`]: copying and pasting tags between tracks of the
+//!   track list.
 //! - [`video`]: the video preview: which picture belongs to an audio
 //!   position, frame stepping, and pictures decoded in the background.
 //!
@@ -65,6 +68,7 @@ pub mod detector_settings;
 pub mod editor;
 pub mod export_job;
 pub mod file_types;
+pub mod follow;
 pub mod hover;
 pub mod i18n;
 pub mod launch;
@@ -82,6 +86,7 @@ pub mod ranges;
 pub mod recent_files;
 pub mod ruler;
 pub mod session;
+pub mod tag_clipboard;
 pub mod tag_edits;
 pub mod theme;
 pub mod thumbnails;
