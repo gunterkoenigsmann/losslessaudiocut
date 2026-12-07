@@ -155,3 +155,48 @@ fn rows_match(grid: &Grid, rows: &[Row], appearance: &Appearance, palette: &List
                 == tints::colour(palette.row(appearance, rows[r as usize].index, rows.len()))
     })
 }
+
+/// Whether the cell in list row `row` and tag column `col` (counted in
+/// [`COLUMNS`]) is selected, or, without a selection, has the cursor:
+/// what Edit > Copy tags copies.
+pub fn tag_cell_picked(grid: &Grid, row: usize, col: usize) -> bool {
+    let (Ok(r), Ok(c)) = (i32::try_from(row), i32::try_from(col)) else {
+        return false;
+    };
+    let c = FIXED_COLUMNS + c;
+    if grid.is_selection() {
+        grid.is_in_selection(r, c)
+    } else {
+        grid.get_grid_cursor_row() == r && grid.get_grid_cursor_col() == c
+    }
+}
+
+/// The list rows that Edit > Paste tags pastes into: those with a
+/// selected cell (any column, so selecting row labels works too), else
+/// the cursor's row. Sorted.
+pub fn paste_rows(grid: &Grid) -> Vec<usize> {
+    let (rows, cols) = (grid.get_number_rows(), grid.get_number_cols());
+    let picked: Vec<usize> = if grid.is_selection() {
+        (0..rows)
+            .filter(|&r| (0..cols).any(|c| grid.is_in_selection(r, c)))
+            .filter_map(|r| usize::try_from(r).ok())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if picked.is_empty() {
+        usize::try_from(grid.get_grid_cursor_row())
+            .ok()
+            .filter(|&r| r < usize::try_from(rows).unwrap_or(0))
+            .into_iter()
+            .collect()
+    } else {
+        picked
+    }
+}
+
+/// Where text pasted from elsewhere starts: the cursor's column, counted
+/// in [`COLUMNS`] (negative for the start, end and length columns).
+pub fn paste_column(grid: &Grid) -> isize {
+    (grid.get_grid_cursor_col() - FIXED_COLUMNS) as isize
+}

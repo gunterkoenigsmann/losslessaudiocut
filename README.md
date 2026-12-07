@@ -144,8 +144,15 @@ track number and count, date, genre and comment. Click a cell and type to
 change it (the title is the track's name); changed values are shown in
 bold blue, and typing the original value back undoes the change. Edit > Use
 for all tracks (Ctrl+Shift+A) gives every track the value of the selected
-cell, e.g. the album. Selecting a row moves the cursor to that track. Tag
-changes are undone with Ctrl+Z like any other edit. Right-clicking a row
+cell, e.g. the album. Edit > Copy tags (Ctrl+C) copies the selected cells,
+one field or several, of one track or several; Edit > Paste tags (Ctrl+V)
+puts them into the same fields of the selected tracks, so a track can take
+over another one's artist and album in two keystrokes. One copied track
+goes into every selected track, several into consecutive rows. The copy
+is tab-separated text, so it pastes into a spreadsheet, and text copied
+from one pastes into the list from the selected cell on. While typing in a
+cell, Ctrl+C and Ctrl+V copy and paste text as usual. Selecting a row
+moves the cursor to that track. Tag changes (pastes included) are undone with Ctrl+Z like any other edit. Right-clicking a row
 opens the track's menu: zoom to it, play its first or last 3 seconds, move
 the cursor or a selection edge to its start or end, join it with the
 previous track, delete or restore it. With several rows selected (drag over
