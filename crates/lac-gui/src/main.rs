@@ -93,6 +93,7 @@ use lac_app::perspective::Perspective;
 use lac_app::playback::End;
 use lac_app::project::Project;
 use lac_app::recent_files::RecentFiles;
+use lac_app::tag_clipboard::{PasteError, TagClip};
 use lac_app::theme::{ListPalette, Theme};
 use lac_app::thumbnails::{ThumbnailLoader, strip_layout, thumbnail_width};
 use lac_app::track_list::Bound;
@@ -132,6 +133,14 @@ const ID_NEXT_FRAME: Id = ID_HIGHEST + 42;
 const ID_PREVIOUS_FRAME: Id = ID_HIGHEST + 43;
 /// File > Export audio only: the sound of a video, without its pictures.
 const ID_EXPORT_AUDIO: Id = ID_HIGHEST + 44;
+/// Edit > Copy tags and Paste tags: wxWidgets' standard ids `wxID_COPY`
+/// (5032) and `wxID_PASTE` (5033), which wxdragon does not name. With
+/// them a text control that is being typed into (a cell of the track
+/// list, the selection fields) keeps copying and pasting its own text
+/// where the platform sends the command there first (macOS); GTK and
+/// Windows give a focused text control the keys before the menu anyway.
+const ID_COPY_TAGS: Id = 5032;
+const ID_PASTE_TAGS: Id = 5033;
 const ID_UNDO: Id = ID_HIGHEST + 7;
 const ID_REDO: Id = ID_HIGHEST + 8;
 const ID_DELETE: Id = ID_HIGHEST + 9;
@@ -410,6 +419,9 @@ struct State {
     surfaces: surface::Surfaces,
     /// The track list under the waveform.
     grid: Option<Grid>,
+    /// What Edit > Copy tags put on the clipboard last, with its fields,
+    /// so that pasting it puts each value into the field it came from.
+    tag_clip: Option<TagClip>,
     /// The dockable panes around the waveform.
     panes: Option<Panes>,
     /// Selection fields and play clock.
@@ -1687,6 +1699,16 @@ fn menu_bar(options: Options) -> MenuBar {
             &tr_menu("Use for all trac&ks\tCtrl+Shift+A"),
             &tr("Give every track the value of the selected cell of the track list"),
         )
+        .append_item(
+            ID_COPY_TAGS,
+            &tr_menu("&Copy tags\tCtrl+C"),
+            &tr("Copy the selected cells of the track list"),
+        )
+        .append_item(
+            ID_PASTE_TAGS,
+            &tr_menu("Paste ta&gs\tCtrl+V"),
+            &tr("Paste copied tags into the same fields of the selected tracks"),
+        )
         .append_separator()
         .append_item(
             ID_SUGGESTED_SPLITS,
@@ -1926,6 +1948,11 @@ fn command(f: &Frame, panel: &Panel, state: &Rc<RefCell<State>>, id: Id, checked
         rename_track(&f, state);
     } else if id == ID_ALL_TRACKS {
         use_for_all_tracks(&f, state);
+    } else if id == ID_COPY_TAGS {
+        copy_tags(&f, state);
+        return;
+    } else if id == ID_PASTE_TAGS {
+        paste_tags(&f, state);
     } else if id == ID_CLEAR_CACHE {
         let cache = state.borrow().cache.clone();
         let msg = match cache.map(|c| c.clear()) {
@@ -2950,6 +2977,66 @@ fn use_for_all_tracks(frame: &Frame, state: &Rc<RefCell<State>>) {
     if let Some(m) = msg {
         report(frame, &m);
     }
+}
+
+/// Edit > Copy tags: puts the track list's selected tag cells (or the
+/// cursor's) on the clipboard as tab-separated text, and remembers their
+/// fields for Edit > Paste tags.
+fn copy_tags(frame: &Frame, state: &Rc<RefCell<State>>) {
+    let msg = {
+        let mut st = state.borrow_mut();
+        let (Some(g), Some(ed)) = (st.grid, &st.editor) else {
+            return report(frame, &tr("open a file first"));
+        };
+        let tags = st.tags.clone().unwrap_or_default();
+        let rows = lac_app::track_list::rows(ed, &tags, st.rate.unwrap_or(1));
+        match TagClip::copy(&rows, |r, c| track_list::tag_cell_picked(&g, r, c)) {
+            Some(clip) if Clipboard::get().set_text(&clip.to_text()) => {
+                let msg = trf(
+                    "copied {cells} tag(s) of {tracks} track(s)",
+                    &[
+                        ("cells", &clip.fields.len()),
+                        ("tracks", &clip.values.len()),
+                    ],
+                );
+                st.tag_clip = Some(clip);
+                msg
+            }
+            Some(_) => tr("could not use the clipboard").into_owned(),
+            None => tr("select a tag in the track list first").into_owned(),
+        }
+    };
+    report(frame, &msg);
+}
+
+/// Edit > Paste tags: pastes the clipboard into the selected rows of the
+/// track list. What the list copied itself goes into the fields it came
+/// from; other text is laid out from the cursor's column on.
+fn paste_tags(frame: &Frame, state: &Rc<RefCell<State>>) {
+    let text = Clipboard::get().get_text().unwrap_or_default();
+    let msg = {
+        let mut st = state.borrow_mut();
+        let st = &mut *st;
+        let (Some(g), Some(ed)) = (st.grid, &mut st.editor) else {
+            return report(frame, &tr("open a file first"));
+        };
+        let tags = st.tags.clone().unwrap_or_default();
+        let clip = TagClip::for_text(&text, st.tag_clip.as_ref(), track_list::paste_column(&g));
+        match clip.paste(ed, &tags, &track_list::paste_rows(&g)) {
+            Ok(0) => tr("the tracks have these tags already").into_owned(),
+            Ok(n) => trf(
+                "pasted tags into {n} track(s); Ctrl+Z takes them back",
+                &[("n", &n)],
+            ),
+            Err(PasteError::Empty) => tr("the clipboard holds nothing to paste").into_owned(),
+            Err(PasteError::NoTarget) => tr("select the tracks to paste into first").into_owned(),
+            Err(PasteError::Value { field, error }) => trf(
+                "nothing pasted: {field}: {error}",
+                &[("field", &tr(field.label())), ("error", &error)],
+            ),
+        }
+    };
+    report(frame, &msg);
 }
 
 /// Closing the window: offers to keep unexported edits, and lets a running

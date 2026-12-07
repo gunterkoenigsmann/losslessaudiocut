@@ -50,6 +50,8 @@
 //! - [`theme`]: light or dark windows, and the track list's colours in each.
 //! - [`metrics`]: sizes of the waveform window's marks, scaled to the
 //!   screen.
+//! - [`tag_clipboard`]: copying and pasting tags between tracks of the
+//!   track list.
 //! - [`video`]: the video preview: which picture belongs to an audio
 //!   position, frame stepping, and pictures decoded in the background.
 //!
@@ -84,6 +86,7 @@ pub mod ranges;
 pub mod recent_files;
 pub mod ruler;
 pub mod session;
+pub mod tag_clipboard;
 pub mod tag_edits;
 pub mod theme;
 pub mod thumbnails;

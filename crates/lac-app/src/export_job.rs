@@ -672,6 +672,111 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// The lecture case: one recording split into two tracks, and a long
+    /// pause deleted from the middle of each. Every track file joins its
+    /// own two parts, still without re-encoding: FLAC sample-exact.
+    #[test]
+    fn tracks_lose_the_pauses_inside_them() {
+        let dir = temp_dir("lectures");
+        let src = fixture("flac_stereo16_44k.flac");
+        let total = Source::open(&src).expect("open").total_samples();
+        let mut e = Editor::new(total);
+        e.split_at(33_000);
+        e.delete_ranges([8000..20_000, 45_000..58_000]);
+        let (tasks, skipped) = track_tasks(&e, &src, &dir);
+        assert!(skipped.is_empty());
+        assert_eq!(
+            tasks.iter().map(|t| t.request.clone()).collect::<Vec<_>>(),
+            [
+                CutRequest::Keep(vec![0..8000, 20_000..33_000]),
+                CutRequest::Keep(vec![33_000..45_000, 58_000..total]),
+            ]
+        );
+        let outcomes = ExportJob::start_all(&src, tasks.clone()).wait();
+        let mut source = Source::open(&src).expect("open");
+        for (task, outcome) in tasks.iter().zip(&outcomes) {
+            let kept = outcome.result.as_ref().expect("export");
+            assert!(kept.iter().all(KeptRange::is_exact), "{kept:?}");
+            let mut want = Vec::new();
+            for k in kept {
+                want.extend(
+                    source
+                        .decode_range(k.actual.clone())
+                        .expect("decode source"),
+                );
+            }
+            let mut out = Source::open(&task.output).expect("open track");
+            let got = out
+                .decode_range(0..out.total_samples())
+                .expect("decode track");
+            assert!(
+                got == want,
+                "{} differs from the source",
+                task.output.display()
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The lecture case with a video: each track file keeps its picture,
+    /// its sound outside the AAC join window is the source's, and picture
+    /// and sound stay in sync after the join (the join moves to a
+    /// keyframe, the sound with it).
+    #[test]
+    fn video_tracks_lose_the_pauses_inside_them() {
+        let dir = temp_dir("video-lectures");
+        let src = fixture("video_h264_aac.mp4");
+        let source = Source::open(&src).expect("open");
+        let total = source.total_samples();
+        drop(source);
+        let mut e = Editor::new(total);
+        e.split_at(total / 2);
+        e.delete_ranges([total / 8..total * 2 / 8, total * 5 / 8..total * 6 / 8]);
+        let (tasks, _) = track_tasks(&e, &src, &dir);
+        let outcomes = ExportJob::start_all(&src, tasks.clone()).wait();
+        let mut source = Source::open(&src).expect("open");
+        for (task, outcome) in tasks.iter().zip(&outcomes) {
+            let kept = outcome.result.as_ref().expect("export");
+            assert_eq!(kept.len(), 2, "one join per track: {kept:?}");
+            let mut out = Source::open(&task.output).expect("open track");
+            let len = out.total_samples();
+            assert_eq!(
+                len,
+                kept.iter().map(KeptRange::output_len).sum::<SamplePos>()
+            );
+            let video = out.video().expect("the track keeps its video");
+            let shown = video.display_range();
+            let clock = out.video_clock().expect("a clock for the video");
+            // Picture and sound start together and end within half an AAC
+            // packet of each other: the join's error (the picture's part
+            // ends on a frame, the sound's on a packet boundary) is
+            // cancelled where the next part starts, not added up.
+            assert_eq!(clock.position_of(shown.start), 0);
+            let end = clock.position_of(shown.end);
+            assert!(
+                end.abs_diff(len) <= 512,
+                "picture ends at {end}, sound at {len}"
+            );
+            let got = out.decode_range(0..len).expect("decode track");
+            let channels = out.info().channels as usize;
+            let join = kept[0].output_len() as usize;
+            // AAC's join window: one frame (docs/architecture.md).
+            let window = 1024;
+            let mut want = Vec::new();
+            for k in kept {
+                want.extend(
+                    source
+                        .decode_range(k.actual.clone())
+                        .expect("decode source"),
+                );
+            }
+            assert_eq!(got.len(), want.len());
+            assert!(got[..join * channels] == want[..join * channels]);
+            assert!(got[(join + window) * channels..] == want[(join + window) * channels..]);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Moved tracks (issue #85) are numbered and named by their place in
     /// the list, also when another track before them gets no file.
     #[test]
