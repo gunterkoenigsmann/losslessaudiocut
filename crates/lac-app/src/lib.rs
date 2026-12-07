@@ -14,6 +14,7 @@
 //!   and exporting a cut of it.
 //! - [`waveform`]: the waveform display's view model (zoom, scroll,
 //!   pixel columns).
+//! - [`follow`]: whether the waveform pages along with the playhead.
 //! - [`peak_job`]: building the waveform summary in a background thread.
 //! - [`editor`]: selection, deletions and undo of one recording.
 //! - [`export_job`]: writing a cut in a background thread.
@@ -65,6 +66,7 @@ pub mod detector_settings;
 pub mod editor;
 pub mod export_job;
 pub mod file_types;
+pub mod follow;
 pub mod hover;
 pub mod i18n;
 pub mod launch;

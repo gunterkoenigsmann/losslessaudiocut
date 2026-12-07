@@ -359,6 +359,9 @@ struct State {
     timeline: Timeline,
     /// The scrub in progress while the right button is held.
     scrub: Option<Scrub>,
+    /// Whether the waveform pages along with the playhead, paused while
+    /// the user looks elsewhere during playback.
+    follower: lac_app::follow::PlayheadFollower,
     /// Playback speed; kept when another file is opened.
     speed: Speed,
     /// The toolbar, whose speed selector shows `speed`.
@@ -900,25 +903,34 @@ impl State {
         }
     }
 
-    /// Timer: stops at the end and keeps the playhead in view. Returns
-    /// whether to redraw.
+    /// Timer: stops at the end and keeps the playhead in view unless the
+    /// user moved the view away from it. Returns whether to redraw.
     fn poll_player(&mut self) -> bool {
         self.poll_scrub();
         let Some(p) = &self.player else { return false };
         if !p.engine().is_playing() {
+            // The next playback follows its playhead again.
+            self.follower.reset();
             return false;
         }
         if p.engine().at_end() {
             p.engine().pause();
+            self.follower.reset();
             return true;
         }
         // While scrubbing the pointer leads; paging would pull the
         // waveform away under it.
-        if let (None, Some(pos), Some(v)) = (&self.scrub, self.playhead(), &mut self.view)
-            && !v.visible().contains(&pos)
+        if self.scrub.is_some() {
+            self.follower.reset();
+            return true;
+        }
+        if let (Some(pos), Some(v)) = (self.playhead(), &mut self.view)
+            // Pages along, playhead at the left edge, unless the user
+            // moved the view away from it (see `lac_app::follow`).
+            && let Some(start) = self.follower.tick(v.visible(), pos)
         {
-            // Page along, playhead at the left edge.
-            v.scroll_to(pos);
+            v.scroll_to(start);
+            self.follower.scrolled(v.visible());
         }
         true
     }
