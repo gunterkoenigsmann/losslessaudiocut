@@ -124,6 +124,20 @@ deleted entirely gets no file. Each file gets the source's tags with its
 track number (counting the files written), the number of tracks, and the
 track's name as title.
 
+Deleting and splitting combine: to turn a recording of two lectures into
+two files without the long break in the middle of each, split where the
+second lecture starts (Ctrl+K), then select each break and delete it. Each
+track's file then joins the parts of its track that are kept, still
+without re-encoding (a lossy codec's join is described in
+[docs/architecture.md](docs/architecture.md#join-points-inside-a-file)).
+In a video the part after a join starts at the keyframe at or before
+the end of the deletion (so up to one keyframe interval of the break
+stays), and the sound is cut at the audio packet boundary nearest to the
+picture, so picture and sound stay within
+half a packet of each other however many joins a file has. The command
+line does the same with one `lac cut` per file and `--delete` (or
+several `--keep`) ranges.
+
 The track list under the waveform (View > Track list, Ctrl+L) shows every
 track with the tags its file will get: title, artist, album, album artist,
 track number and count, date, genre and comment. Click a cell and type to
