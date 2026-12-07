@@ -1305,7 +1305,12 @@ fn parse_track<R: Read + Seek + ?Sized>(
                 // A sample holds one or more whole frames (3GPP TS 26.244
                 // 6.7: `frames_per_sample`); a shortened duration (the last
                 // sample's, stating padding) still decodes whole frames.
-                out = out.div_ceil(frame) * frame;
+                out = out.div_ceil(frame).checked_mul(frame).ok_or_else(|| {
+                    ContainerError::Malformed {
+                        offset: offsets[i],
+                        reason: format!("AMR sample {i} claims to last {out} samples"),
+                    }
+                })?;
             }
             if opus && (i == 0 || i + 1 == count) {
                 // An Opus packet's duration is in its TOC (RFC 6716 3.1). The
@@ -2387,6 +2392,70 @@ mod tests {
             0, 0, 0, 1, 5, 0, b'o', b'k', 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
         ];
         assert!(Mp4File::open(&mut std::io::Cursor::new(b)).is_err());
+    }
+
+    /// Fuzzer find (issue #207): an AMR-WB track whose `stts` gives a
+    /// sample a duration of `0xFFFF_FF06`. Rounding it up to whole 320-sample
+    /// frames overflowed `u32`.
+    #[test]
+    fn amr_duration_near_u32_max_is_an_error_not_a_panic() {
+        // The sample's 61 bytes follow the `mdat` header at byte 36.
+        let mut file = Vec::new();
+        boxes::put(&mut file, b"ftyp", b"3gp4\0\0\x02\x003gp4isomiso2");
+        boxes::put(&mut file, b"mdat", &[0x44; 61]);
+        assert_eq!(file.len(), 28 + 8 + 61);
+        let mut sawb = vec![0u8; 6];
+        sawb.extend_from_slice(&1u16.to_be_bytes()); // data_reference_index
+        sawb.extend_from_slice(&[0; 8]);
+        sawb.extend_from_slice(&[0, 1, 0, 16, 0, 0, 0, 0]); // 1 channel, 16 bit
+        sawb.extend_from_slice(&(16_000u32 << 16).to_be_bytes());
+        let mut stsd_body = 1u32.to_be_bytes().to_vec();
+        boxes::put(&mut stsd_body, b"sawb", &sawb);
+        let mut stbl = Vec::new();
+        boxes::put_full(&mut stbl, b"stsd", 0, 0, &stsd_body);
+        // One sample lasting 0xFFFF_FF06 samples.
+        boxes::put_full(
+            &mut stbl,
+            b"stts",
+            0,
+            0,
+            &[0, 0, 0, 1, 0, 0, 0, 1, 0xff, 0xff, 0xff, 6],
+        );
+        boxes::put_full(
+            &mut stbl,
+            b"stsc",
+            0,
+            0,
+            &[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+        );
+        boxes::put_full(&mut stbl, b"stsz", 0, 0, &[0, 0, 0, 61, 0, 0, 0, 1]);
+        boxes::put_full(&mut stbl, b"stco", 0, 0, &[0, 0, 0, 1, 0, 0, 0, 36]);
+        let mut minf = Vec::new();
+        boxes::put_full(&mut minf, b"smhd", 0, 0, &[0; 4]);
+        boxes::put(&mut minf, b"stbl", &stbl);
+        let mut mdhd = vec![0u8; 8];
+        mdhd.extend_from_slice(&16_000u32.to_be_bytes()); // timescale
+        mdhd.extend_from_slice(&[0; 8]);
+        let mut hdlr = vec![0u8; 4];
+        hdlr.extend_from_slice(b"soun");
+        hdlr.extend_from_slice(&[0; 13]);
+        let mut mdia = Vec::new();
+        boxes::put_full(&mut mdia, b"mdhd", 0, 0, &mdhd);
+        boxes::put_full(&mut mdia, b"hdlr", 0, 0, &hdlr);
+        boxes::put(&mut mdia, b"minf", &minf);
+        let mut tkhd = vec![0u8; 80];
+        tkhd[11] = 1; // track_ID
+        let mut trak = Vec::new();
+        boxes::put_full(&mut trak, b"tkhd", 0, 3, &tkhd);
+        boxes::put(&mut trak, b"mdia", &mdia);
+        let mut mvhd = vec![0u8; 96];
+        mvhd[11] = 0x03;
+        mvhd[10] = 0xe8; // timescale 1000
+        let mut moov = Vec::new();
+        boxes::put_full(&mut moov, b"mvhd", 0, 0, &mvhd);
+        boxes::put(&mut moov, b"trak", &trak);
+        boxes::put(&mut file, b"moov", &moov);
+        assert!(Mp4File::open(&mut std::io::Cursor::new(file)).is_err());
     }
 
     #[test]
