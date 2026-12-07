@@ -875,14 +875,20 @@ positions to video times (`VideoClock`, from `Container::video_offset`),
 steps from picture to picture, and fits a picture into the pane (rotated
 by the file's display matrix); a `VideoLoader` thread decodes the picture
 for the latest position, so the GUI never waits for the decoder. The
-*Video* pane shows it, at the cursor or the playhead, and is shown when a
-file with video is opened. `,` and `.` step by one picture (Play menu).
+*Video* pane shows it, at the cursor or the playhead; it is shown when a
+file with video is opened and hidden when one without video is (or none
+is), once per file, so the user can still change that
+(`lac_app::video::AutoVideoPane`). `,` and `.` step by one picture (Play menu).
 Under the waveform, above the ruler, a strip shows the picture at each
 clean keyframe (where a join in the video can be), as many as fit without
 overlapping: `lac_app::thumbnails::strip_layout` goes through all
 keyframes from the file's start, so the choice stays put while scrolling,
 and a `ThumbnailLoader` thread decodes and scales the visible ones, newest
-request first, keeping a few hundred.
+request first, keeping a few hundred. Once the view is zoomed in far
+enough that the keyframes are at least 8 DIPs apart on average, every
+one of them also gets a dotted line across the waveform
+(`lac_app::thumbnails::keyframe_marks`): all of them or none, so a
+missing line never hides a place where the video can be joined.
 
 Drawing the picture *(implemented)*: the *Video* pane draws with the GPU
 where it can: on macOS with Metal (`lac-gui/src/video_metal.rs`, a
