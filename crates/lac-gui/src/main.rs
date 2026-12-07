@@ -94,9 +94,9 @@ use lac_app::playback::End;
 use lac_app::project::Project;
 use lac_app::recent_files::RecentFiles;
 use lac_app::theme::{ListPalette, Theme};
-use lac_app::thumbnails::{ThumbnailLoader, strip_layout, thumbnail_width};
+use lac_app::thumbnails::{ThumbnailLoader, keyframe_marks, strip_layout, thumbnail_width};
 use lac_app::track_list::Bound;
-use lac_app::video::{Image, Output, VideoLoader};
+use lac_app::video::{AutoVideoPane, Image, Output, PaneChange, VideoLoader};
 use lac_app::waveform::{DrawMode, WaveformView, WheelAction, pinch_factor, wheel_action};
 use lac_app::{Streams, format_samples};
 use lac_core::{SamplePos, Tags};
@@ -287,6 +287,8 @@ const TRACK: Colour = Colour::rgb(0xd0, 0x8c, 0xe8);
 const RULER_BACKGROUND: Colour = Colour::rgb(0x2a, 0x2f, 0x36);
 /// Tick marks of the time ruler.
 const RULER_TICK: Colour = Colour::rgb(0x8a, 0x94, 0x9e);
+/// Lines across the waveform at a video's keyframes, where it can be cut.
+const KEYFRAME: Colour = Colour::rgb(0x5c, 0x68, 0x74);
 /// Labels of the time ruler.
 const RULER_TEXT: Colour = Colour::rgb(0xc0, 0xc6, 0xcc);
 /// The position being played.
@@ -426,9 +428,9 @@ struct State {
     /// What the video pane draws: decoded planes with OpenGL, RGB
     /// otherwise (see `video_pane`).
     video_output: Output,
-    /// The video pane was shown for the file opened last (once, so the
-    /// user can close it again).
-    video_pane_offered: bool,
+    /// Shows the video pane for a file with video and hides it for one
+    /// without, once per file, so the user can change that again.
+    video_pane: AutoVideoPane,
     /// Decodes the pictures at the keyframes of a video file for the
     /// strip under the waveform.
     thumbnails: Option<ThumbnailLoader>,
@@ -483,7 +485,7 @@ impl State {
         self.video_loader = Some(VideoLoader::start(&path, self.video_output));
         self.video_seen = None;
         self.video_picture = None;
-        self.video_pane_offered = false;
+        self.video_pane.new_file();
         self.thumbnails = Some(ThumbnailLoader::start(&path));
         self.thumbnails_seen = 0;
         let path_for_analysis = path.clone();
@@ -1017,10 +1019,10 @@ impl State {
 
     /// Timer: asks for the picture at the playhead (or the cursor) and
     /// takes a newly decoded one, delivered as `output` (what the pane can
-    /// draw). Returns whether the video pane needs
-    /// redrawing, and whether it should be shown because a file with a
-    /// video track was just opened.
-    fn poll_video(&mut self, output: Output) -> (bool, bool) {
+    /// draw). Returns whether the video pane needs redrawing, and whether
+    /// it should be shown or hidden because a file with or without a video
+    /// track was just opened (see [`AutoVideoPane`]).
+    fn poll_video(&mut self, output: Output) -> (bool, Option<PaneChange>) {
         // The pane draws with bitmaps once its GPU renderer failed.
         if output != self.video_output {
             self.video_output = output;
@@ -1031,13 +1033,16 @@ impl State {
         let pos = self
             .playhead()
             .or_else(|| self.editor.as_ref().map(Editor::cursor));
-        let Some(loader) = &self.video_loader else {
-            return (false, false);
+        let has_video = match &self.video_loader {
+            None => Some(false),
+            Some(l) if l.track().is_some() => Some(true),
+            Some(l) if l.has_no_video() => Some(false),
+            Some(_) => None,
         };
-        let show = !self.video_pane_offered && loader.track().is_some();
-        if show {
-            self.video_pane_offered = true;
-        }
+        let change = self.video_pane.decide(has_video);
+        let Some(loader) = &self.video_loader else {
+            return (false, change);
+        };
         if let Some(pos) = pos {
             loader.request(pos);
         }
@@ -1055,7 +1060,7 @@ impl State {
             }
             None => false,
         };
-        (repaint, show)
+        (repaint, change)
     }
 
     /// Next/Previous video frame: moves the cursor to the start of the
@@ -1509,14 +1514,17 @@ fn main() {
                 if let Some(msg) = &autosave {
                     report(&frame, msg);
                 }
-                let (repaint_video, show_video) = state.borrow_mut().poll_video(video.output());
+                let (repaint_video, pane_change) = state.borrow_mut().poll_video(video.output());
                 // Copied out first: showing the pane lays out the window,
                 // whose size handlers borrow the state.
                 let panes = state.borrow().panes;
-                if show_video && let Some(p) = panes {
-                    p.show(Pane::Video);
+                if let (Some(change), Some(p)) = (pane_change, panes) {
+                    match change {
+                        PaneChange::Show => p.show(Pane::Video),
+                        PaneChange::Hide => p.hide(Pane::Video),
+                    }
                 }
-                if repaint_video || show_video {
+                if repaint_video || pane_change == Some(PaneChange::Show) {
                     video.refresh();
                 }
                 offer_recovery(&frame, &state);
@@ -3568,6 +3576,23 @@ fn bind_paint(panel: &Panel, state: &Rc<RefCell<State>>) {
         dc.set_pen(ZERO_LINE, 1, PenStyle::Solid);
         for l in &lanes {
             dc.draw_line(0, l.centre(), size.width, l.centre());
+        }
+        // A video's keyframes, the only places it can be joined at, as
+        // dotted lines under the waveform once zoomed in far enough.
+        if let Some(track) = thumbnails.and_then(ThumbnailLoader::track) {
+            let xs = track
+                .index
+                .clean_start_times()
+                .map(|t| view.sample_to_x(track.clock.position_of(t)));
+            if let Some(marks) =
+                keyframe_marks(xs, metrics.keyframe_spacing(), f64::from(view.width()))
+            {
+                dc.set_pen(KEYFRAME, 1, PenStyle::Dot);
+                for x in marks {
+                    let x = x.round() as i32;
+                    dc.draw_line(x, 0, x, size.height - below);
+                }
+            }
         }
         // Zoomed in below packet resolution: draw from decoded samples once
         // they are there, until then from the summary.
