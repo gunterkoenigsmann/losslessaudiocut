@@ -1305,7 +1305,12 @@ fn parse_track<R: Read + Seek + ?Sized>(
                 // A sample holds one or more whole frames (3GPP TS 26.244
                 // 6.7: `frames_per_sample`); a shortened duration (the last
                 // sample's, stating padding) still decodes whole frames.
-                out = out.div_ceil(frame) * frame;
+                // A duration within one frame of `u32::MAX` cannot be
+                // rounded up; no real file has one.
+                out = out
+                    .div_ceil(frame)
+                    .checked_mul(frame)
+                    .ok_or_else(|| malformed(offsets[i], "AMR sample duration out of range"))?;
             }
             if opus && (i == 0 || i + 1 == count) {
                 // An Opus packet's duration is in its TOC (RFC 6716 3.1). The
