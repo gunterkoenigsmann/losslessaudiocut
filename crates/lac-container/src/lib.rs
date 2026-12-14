@@ -720,7 +720,7 @@ pub fn open(r: &mut dyn ReadSeek) -> Result<Box<dyn Container>> {
         return Ok(Box::new(mkv::MkvFile::open(r)?));
     }
     Err(ContainerError::Unsupported(
-        "unknown file format (supported: WAV, AIFF, FLAC, Ogg, MP3, Matroska/WebM, MP4/M4A, AAC, AC-3)"
+        "unknown file format (supported: WAV, AIFF, FLAC, Ogg, MP3, Matroska/WebM, MP4/M4A, AAC, AC-3, E-AC-3)"
             .into(),
     ))
 }
