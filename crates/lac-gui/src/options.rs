@@ -39,6 +39,8 @@ const KEY: &str = "/Detection/Key";
 const LANGUAGE: &str = "/Interface/Language";
 /// Key of [`Options::theme`] ([`Theme::key`]).
 const THEME: &str = "/Interface/Theme";
+/// Key of [`Options::exact_video_joins`].
+const EXACT_VIDEO_JOINS: &str = "/Export/ExactVideoJoins";
 /// Key of [`Options::control_surface`].
 const CONTROL_SURFACE: &str = "/Play/ControlSurface";
 
@@ -72,6 +74,10 @@ pub struct Options {
     /// Control mode (issue #95). Off by default: any MIDI keyboard would
     /// otherwise reach the transport through its notes.
     pub control_surface: bool,
+    /// File > Exact video joins: exports re-encode the pictures between a
+    /// join of a video and the next keyframe (issue #215). Off by default:
+    /// the lossless cut is the program's promise, and this one is not.
+    pub exact_video_joins: bool,
 }
 
 impl Default for Options {
@@ -86,6 +92,7 @@ impl Default for Options {
             language: None,
             theme: Theme::System,
             control_surface: false,
+            exact_video_joins: false,
         }
     }
 }
@@ -116,6 +123,7 @@ impl Options {
             language: lac_app::i18n::language_code(&c.read_string(LANGUAGE, "")),
             theme: Theme::from_key(&c.read_string(THEME, d.theme.key())),
             control_surface: c.read_bool(CONTROL_SURFACE, d.control_surface),
+            exact_video_joins: c.read_bool(EXACT_VIDEO_JOINS, d.exact_video_joins),
         }
     }
 
@@ -126,6 +134,7 @@ impl Options {
         c.write_bool(KEEP_PITCH, self.keep_pitch);
         c.write_bool(SCRUB_WHILE_SELECTING, self.scrub_while_selecting);
         c.write_bool(RULER, self.ruler);
+        c.write_bool(EXACT_VIDEO_JOINS, self.exact_video_joins);
         c.write_bool(CHAINED_LINKS, self.chained_links);
         c.write_long(TRACK_TINT, self.appearance.track_tint.into());
         c.write_long(SELECTION, self.appearance.selection.into());
@@ -187,6 +196,7 @@ mod tests {
                 language: None,
                 theme: Theme::System,
                 control_surface: false,
+                exact_video_joins: false,
             }
         );
     }

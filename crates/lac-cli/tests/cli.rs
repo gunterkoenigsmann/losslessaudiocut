@@ -664,3 +664,35 @@ fn codec_noise_is_noted() {
         }
     }
 }
+
+/// `--exact-joins` re-encodes the pictures between a join and the next
+/// keyframe, so the video is as long as asked (the cut itself is checked
+/// picture by picture in lac-app's `tests/smart_cut.rs`).
+#[test]
+fn exact_joins_reencode_pictures_at_joins() {
+    let d = temp_dir("exact-joins");
+    let input = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../lac-container/tests/fixtures/video_h264_aac.mp4");
+    let video = d.join("out.mp4");
+    // Deleting 0.6 s .. 1.2 s: the keyframe before 1.2 s is at 1.0 s.
+    let out = lac()
+        .arg("cut")
+        .arg(&input)
+        .arg("-o")
+        .arg(&video)
+        .args(["--delete", "0.6..1.2", "--exact-joins"])
+        .output()
+        .expect("run lac");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    // Frames 36 to 44 (0.3 s) are re-encoded.
+    assert!(text.contains("note: 300 ms of picture"), "{text}");
+    let o = lac().arg("info").arg(&video).output().expect("run lac");
+    let info = String::from_utf8_lossy(&o.stdout);
+    assert!(info.contains("length:      0:01.4"), "{info}");
+    assert!(!info.contains("warning"), "{info}");
+}

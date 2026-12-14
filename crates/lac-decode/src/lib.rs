@@ -13,13 +13,16 @@
 //!
 //! Video tracks are decoded picture by picture for the preview, see
 //! [`VideoDecoder`]; pictures are converted to RGB by our own code
-//! ([`picture`]).
+//! ([`picture`]). For a smart cut of a video, [`Reencoder`] decodes the
+//! few pictures between a join and the nearest keyframe and encodes them
+//! anew (libx264): the only encoder this crate uses, and never for sound.
 //!
 //! Requires FFmpeg 5.1 or newer (the `AVChannelLayout` API).
 
 mod ffi;
 pub mod gpu;
 pub mod picture;
+mod reencode;
 mod video;
 
 use lac_container::{Container, ContainerError, ReadSeek};
@@ -29,6 +32,7 @@ use lac_core::SamplePos;
 
 pub use ffi::FfmpegError;
 pub use picture::{Frame, Picture};
+pub use reencode::Reencoder;
 pub use video::VideoDecoder;
 
 /// Errors of this crate.
@@ -62,6 +66,13 @@ pub enum DecodeError {
     /// decoded).
     #[error("the video track has no picture there")]
     NoPicture,
+    /// Pictures of a smart cut cannot be re-encoded (unsupported codec or
+    /// configuration, or a decoder or encoder that misbehaved).
+    #[error("cannot re-encode the pictures at a join: {0}")]
+    Reencode(String),
+    /// FFmpeg could not set up or run the video encoder.
+    #[error("video encoder: {0}")]
+    Encoder(#[source] FfmpegError),
     /// The sink returned an error; decoding stopped.
     #[error("decoding was stopped")]
     Stopped,

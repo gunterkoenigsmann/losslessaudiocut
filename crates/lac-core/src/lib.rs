@@ -15,7 +15,8 @@
 //! - video streams and keyframe-aware cut planning ([`VideoIndex`],
 //!   [`VideoCutPlan`], [`plan_video_cut`]), with times in each stream's own
 //!   timescale ([`MediaTime`], [`rescale`]), and keeping audio and video
-//!   in sync when cutting both ([`plan_av_cuts`]).
+//!   in sync when cutting both ([`plan_av_cuts`]), optionally with
+//!   frame-exact joins that re-encode a few pictures ([`plan_av_smart_cuts`]).
 //!
 //! See [`docs/architecture.md`](https://github.com/gunterkoenigsmann/losslessaudiocut/blob/main/docs/architecture.md)
 //! in the repository for the overall design.
@@ -24,13 +25,18 @@ mod av;
 mod edit;
 mod packet;
 mod plan;
+mod smart;
 mod tags;
 mod video;
 
-pub use av::plan_av_cuts;
+pub use av::{SmartCutPlan, plan_av_cuts, plan_av_smart_cuts};
 pub use edit::{EditError, EditList, Segment, SourceId, Track};
 pub use packet::{AudioStreamInfo, IndexError, PacketFlags, PacketIndex, PacketInfo};
 pub use plan::{CutCapabilities, CutPlan, PlanError, plan_cut, plan_cuts};
+pub use smart::{
+    EncodedFrame, EncodedSpan, ReencodeSpan, SmartVideoPlan, VideoSegment, plan_smart_video_cut,
+    plan_smart_video_cuts,
+};
 pub use tags::{TagField, TagValueError, Tags, parse_track_number};
 pub use video::{
     MediaTime, Rounding, VideoCodec, VideoCutPlan, VideoFrame, VideoIndex, VideoIndexError,

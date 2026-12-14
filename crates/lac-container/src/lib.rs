@@ -17,6 +17,7 @@
 pub mod ac3;
 pub mod adts;
 pub mod aiff;
+pub mod avc;
 mod bits;
 pub mod decode;
 pub mod flac;
@@ -32,8 +33,8 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 
 use lac_core::{
-    CutCapabilities, CutPlan, MediaTime, PacketIndex, PlanError, SamplePos, Tags, VideoIndex,
-    plan_cuts,
+    CutCapabilities, CutPlan, EncodedSpan, MediaTime, PacketIndex, PlanError, SamplePos,
+    SmartCutPlan, Tags, VideoIndex, plan_cuts,
 };
 
 pub use decode::{Codec, DecodeSection};
@@ -121,6 +122,41 @@ pub trait Container: Send {
         ranges: &[Range<SamplePos>],
     ) -> std::result::Result<Vec<CutPlan>, PlanError> {
         plan_cuts(self.index(), self.capabilities(), ranges)
+    }
+    /// Plans a *smart cut* of the kept `ranges` (sorted, not overlapping):
+    /// like [`Container::plan`], but joins inside the file are
+    /// frame-exact, because the pictures between a join and the nearest
+    /// keyframe are re-encoded ([`lac_core::plan_av_smart_cuts`]); the
+    /// sound is still copied. `None` where the format cannot store
+    /// re-encoded pictures (so far everything but H.264 in MP4,
+    /// QuickTime and 3GPP); then [`Container::plan`] is the way to cut.
+    ///
+    /// The caller re-encodes each [`lac_core::VideoSegment::Reencode`]
+    /// (`lac_decode` does) and passes the results to
+    /// [`Container::write_smart_cut`].
+    fn plan_smart(
+        &self,
+        ranges: &[Range<SamplePos>],
+    ) -> std::result::Result<Option<Vec<SmartCutPlan>>, PlanError> {
+        let _ = ranges;
+        Ok(None)
+    }
+    /// Writes a smart cut planned by [`Container::plan_smart`], with one
+    /// [`EncodedSpan`] per re-encoded segment of `plans`, in order. Tags
+    /// as in [`Container::write_cut`].
+    fn write_smart_cut(
+        &self,
+        r: &mut dyn ReadSeek,
+        plans: &[SmartCutPlan],
+        encoded: &[EncodedSpan],
+        tags: Option<&Tags>,
+        w: &mut dyn WriteSeek,
+    ) -> Result<()> {
+        let _ = (r, plans, encoded, tags, w);
+        Err(ContainerError::Unsupported(format!(
+            "re-encoding pictures at joins in {} files",
+            self.format_name()
+        )))
     }
     /// Notes that apply to every cut of this file, for the export report:
     /// where a cut decodes differently in some players although every
@@ -478,6 +514,22 @@ impl Container for mp4::Mp4File {
     }
     fn plan(&self, ranges: &[Range<SamplePos>]) -> std::result::Result<Vec<CutPlan>, PlanError> {
         mp4::Mp4File::plan(self, ranges)
+    }
+    fn plan_smart(
+        &self,
+        ranges: &[Range<SamplePos>],
+    ) -> std::result::Result<Option<Vec<SmartCutPlan>>, PlanError> {
+        mp4::Mp4File::plan_smart(self, ranges)
+    }
+    fn write_smart_cut(
+        &self,
+        r: &mut dyn ReadSeek,
+        plans: &[SmartCutPlan],
+        encoded: &[EncodedSpan],
+        tags: Option<&Tags>,
+        w: &mut dyn WriteSeek,
+    ) -> Result<()> {
+        mp4::Mp4File::write_smart_cut(self, r, plans, encoded, tags, w)
     }
     fn cut_notes(&self, r: &mut dyn ReadSeek) -> Result<Vec<String>> {
         let mut notes = Vec::new();

@@ -11,10 +11,11 @@ use std::path::{Path, PathBuf};
 
 use lac_container::{Container, ContainerError};
 use lac_core::{
-    AudioStreamInfo, CutPlan, EditError, EditList, PacketIndex, PlanError, SamplePos, SourceId,
-    Tags,
+    AudioStreamInfo, CutPlan, EditError, EditList, EncodedSpan, MediaTime, PacketIndex, PlanError,
+    Rounding, SamplePos, SmartCutPlan, SourceId, Tags, rescale,
 };
 
+use crate::i18n::trf;
 use crate::ranges;
 
 /// Errors of the use cases in this module.
@@ -338,14 +339,57 @@ impl Source {
         output: impl AsRef<Path>,
         streams: Streams,
     ) -> Result<Vec<KeptRange>, AppError> {
+        let options = ExportOptions {
+            streams,
+            joins: VideoJoins::Keyframes,
+        };
+        Ok(self.export_with(request, tags, output, options)?.kept)
+    }
+
+    /// Like [`Source::export_streams`], with the choice of how joins in a
+    /// video are made ([`VideoJoins`]). With [`VideoJoins::Reencode`] the
+    /// pictures between each join and the nearest keyframe are re-encoded
+    /// (a smart cut, see [`lac_core::plan_av_smart_cuts`]) where the format
+    /// allows; elsewhere the joins move to keyframes, and the export's
+    /// notes say why. The sound is never re-encoded.
+    pub fn export_with(
+        &mut self,
+        request: &CutRequest,
+        tags: Option<&Tags>,
+        output: impl AsRef<Path>,
+        options: ExportOptions,
+    ) -> Result<Exported, AppError> {
         let output = output.as_ref();
         if same_file(&self.path, output) {
             return Err(AppError::OutputIsInput);
         }
         let kept = self.kept_ranges(request)?;
-        let plans: Vec<CutPlan> = match streams {
-            Streams::All => self.container.plan(&kept)?,
-            Streams::AudioOnly => self.container.plan_audio(&kept)?,
+        let mut notes = Vec::new();
+        // A smart cut, if asked for and possible: its plans and the
+        // re-encoded pictures. Without joins (one kept range) there is
+        // nothing to re-encode: the edit list trims the file's ends.
+        let smart = match options {
+            ExportOptions {
+                streams: Streams::All,
+                joins: VideoJoins::Reencode,
+            } if kept.len() > 1 && self.container.video().is_some() => {
+                match self.smart_cut(&kept) {
+                    Ok(s) => s,
+                    Err(reason) => {
+                        notes.push(trf(
+                            "the joins were moved to keyframes instead of re-encoding the pictures there: {reason}",
+                            &[("reason", &reason)],
+                        ));
+                        None
+                    }
+                }
+            }
+            _ => None,
+        };
+        let plans: Vec<CutPlan> = match (&smart, options.streams) {
+            (Some((plans, _)), _) => plans.iter().map(|p| p.audio.clone()).collect(),
+            (None, Streams::All) => self.container.plan(&kept)?,
+            (None, Streams::AudioOnly) => self.container.plan_audio(&kept)?,
         };
 
         let write_err = |source: ContainerError| AppError::Write {
@@ -354,16 +398,36 @@ impl Source {
         };
         let file = File::create(output).map_err(|e| write_err(e.into()))?;
         let mut w = BufWriter::new(file);
-        self.container
-            .write_cut(&mut self.reader, &plans, tags, &mut w)
-            .map_err(write_err)?;
+        match &smart {
+            Some((smart_plans, encoded)) => {
+                let ticks: MediaTime = smart_plans
+                    .iter()
+                    .flat_map(|p| p.video.reencoded())
+                    .map(|s| s.shown.end - s.shown.start)
+                    .sum();
+                if let Some(v) = self.container.video() {
+                    let ms = rescale(ticks, v.info().timescale, 1000, Rounding::Nearest);
+                    notes.push(trf(
+                        "{ms} ms of picture around the joins were re-encoded",
+                        &[("ms", &ms)],
+                    ));
+                }
+                self.container
+                    .write_smart_cut(&mut self.reader, smart_plans, encoded, tags, &mut w)
+                    .map_err(write_err)?;
+            }
+            None => self
+                .container
+                .write_cut(&mut self.reader, &plans, tags, &mut w)
+                .map_err(write_err)?,
+        }
         w.flush().map_err(|e| write_err(e.into()))?;
 
         // A video file's plan may merge parts (see `Container::plan`);
         // each plan then stands for all requested ranges it overlaps. (Its
         // audio may end up to half a packet short of a request at a join,
         // so overlap, not containment.)
-        Ok(plans
+        let kept = plans
             .into_iter()
             .filter_map(|p| {
                 let inside = kept
@@ -381,8 +445,75 @@ impl Source {
                     actual: p.actual,
                 })
             })
-            .collect())
+            .collect();
+        Ok(Exported { kept, notes })
     }
+
+    /// Plans a smart cut of `kept` and re-encodes its pictures; `Ok(None)`
+    /// for a format that cannot store re-encoded pictures; an error
+    /// message (for the export's notes) when re-encoding is impossible.
+    #[allow(clippy::type_complexity)]
+    fn smart_cut(
+        &mut self,
+        kept: &[Range<SamplePos>],
+    ) -> Result<Option<(Vec<SmartCutPlan>, Vec<EncodedSpan>)>, String> {
+        let Some(plans) = self.container.plan_smart(kept).map_err(|e| e.to_string())? else {
+            let codec = self
+                .container
+                .video()
+                .map(|v| v.info().codec.name())
+                .unwrap_or_default();
+            return Err(trf(
+                "only H.264 video in MP4, QuickTime or 3GPP can be re-encoded at joins, not {codec} in {format}",
+                &[("codec", &codec), ("format", &self.container.format_name())],
+            ));
+        };
+        let mut encoder =
+            lac_decode::Reencoder::new(self.container.as_ref()).map_err(|e| e.to_string())?;
+        let mut encoded = Vec::new();
+        for span in plans.iter().flat_map(|p| p.video.reencoded()) {
+            encoded.push(
+                encoder
+                    .encode(&mut self.reader, span)
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        Ok(Some((plans, encoded)))
+    }
+}
+
+/// How an export joins the kept parts of a video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum VideoJoins {
+    /// Losslessly: the part after a join starts at a keyframe, so up to
+    /// one keyframe interval of the deleted part stays in the file (picture
+    /// and sound, in sync).
+    #[default]
+    Keyframes,
+    /// Frame-exact: the pictures between a join and the nearest keyframe
+    /// are decoded and encoded anew (a *smart cut*); the rest of the
+    /// picture and all of the sound are copied. Only for H.264 video in
+    /// MP4 so far; other files fall back to [`VideoJoins::Keyframes`].
+    Reencode,
+}
+
+/// What [`Source::export_with`] writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ExportOptions {
+    /// Which tracks.
+    pub streams: Streams,
+    /// How joins in a video are made.
+    pub joins: VideoJoins,
+}
+
+/// The result of [`Source::export_with`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Exported {
+    /// What each kept range became.
+    pub kept: Vec<KeptRange>,
+    /// Notes for the user about this export (re-encoded pictures, or why
+    /// they could not be re-encoded).
+    pub notes: Vec<String>,
 }
 
 /// Which tracks of the source an export writes.
