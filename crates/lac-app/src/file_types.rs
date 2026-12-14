@@ -64,6 +64,14 @@ pub const FILE_TYPES: &[FileType] = &[
         uti: "public.ac3-audio",
     },
     FileType {
+        name: n_("E-AC-3 audio"),
+        extensions: &["ec3", "eac3"],
+        mime_types: &["audio/eac3"],
+        by_extension: true,
+        // System-defined (AVFoundation's AVFileTypeEnhancedAC3).
+        uti: "public.enhanced-ac3-audio",
+    },
+    FileType {
         name: n_("AAC audio (ADTS)"),
         extensions: &["aac"],
         // audio/x-aac is the older name, still used by some systems.
@@ -238,7 +246,7 @@ mod tests {
             }
         }
         assert!(desktop_mime_types().starts_with(
-            "audio/mpeg;audio/mp4;audio/x-m4a;audio/ac3;audio/aac;audio/x-aac;audio/ogg;"
+            "audio/mpeg;audio/mp4;audio/x-m4a;audio/ac3;audio/eac3;audio/aac;audio/x-aac;audio/ogg;"
         ));
         assert!(desktop_mime_types().ends_with("audio/webm;"));
     }
@@ -256,7 +264,7 @@ mod tests {
     fn wildcard_lists_everything_first() {
         let w = dialog_wildcard();
         assert!(w.starts_with(
-            "Audio and video files and projects|*.mp3;*.m4a;*.m4b;*.ac3;*.aac;*.ogg;*.oga;*.opus;*.spx;*.flac;*.wav;*.aiff;*.aif;*.aifc;*.mka;*.webm;*.mkv;*.mp4;*.mov;*.3gp;*.3g2;*.lacproj|MP3 audio|*.mp3|"
+            "Audio and video files and projects|*.mp3;*.m4a;*.m4b;*.ac3;*.ec3;*.eac3;*.aac;*.ogg;*.oga;*.opus;*.spx;*.flac;*.wav;*.aiff;*.aif;*.aifc;*.mka;*.webm;*.mkv;*.mp4;*.mov;*.3gp;*.3g2;*.lacproj|MP3 audio|*.mp3|"
         ));
         assert!(w.ends_with("|losslessaudiocut projects|*.lacproj|All files|*"));
         // Description and pattern alternate, so the count is even.

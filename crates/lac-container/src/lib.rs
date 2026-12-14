@@ -565,7 +565,7 @@ impl Container for mp4::Mp4File {
 
 impl Container for ac3::Ac3File {
     fn format_name(&self) -> &'static str {
-        "AC-3"
+        if self.is_eac3() { "E-AC-3" } else { "AC-3" }
     }
     fn details(&self) -> String {
         self.params().layout()

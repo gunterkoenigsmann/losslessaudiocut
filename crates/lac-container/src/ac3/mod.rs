@@ -1,5 +1,6 @@
 //! AC-3 (Dolby Digital) elementary streams, `.ac3` (ATSC A/52, "Digital
-//! Audio Compression Standard"), optionally with an ID3v2 tag in front.
+//! Audio Compression Standard"), and E-AC-3 ones, `.ec3`/`.eac3`,
+//! optionally with an ID3v2 tag in front.
 //!
 //! DVD rips and broadcast recordings keep AC-3 this way: a plain sequence
 //! of sync frames without any container.
@@ -14,7 +15,23 @@
 //! are found by their sync word and a plausible header, confirmed by the
 //! next frame's sync word; junk in between is skipped with a warning.
 //!
-//! E-AC-3 (`bsid` 11..16, A/52 Annex E) is not supported yet.
+//! ## E-AC-3
+//!
+//! E-AC-3 (Dolby Digital Plus, `bsid` 16, A/52 Annex E), as `.ec3` or
+//! `.eac3`, shares the sync word but has another header (E.1.2.2):
+//! `strmtyp` (2 bits), `substreamid` (3), `frmsiz` (11: frame length in
+//! words, minus one), `fscod` (2; 3 means the half rates 24, 22.05 and
+//! 16 kHz in `fscod2`), `numblkscod` (2: 1, 2, 3 or 6 blocks), `acmod`
+//! (3), `lfeon` (1), `bsid` (5). A file is one or the other, decided by its
+//! first frame. Frames of independent substream 0 are supported, whose
+//! frames decode on their own just like AC-3 frames (with the same first
+//! block overlap, A/52 E.1.3 reuses the AC-3 transform), so the packet
+//! index has one packet per frame of 256 to 1536 samples. Dependent
+//! substreams (`strmtyp` 1, which carry the extra channels of 7.1) and
+//! further independent substreams (other programmes) are refused for now
+//! (issue #81): ffmpeg cannot write them, so there would be no fixture.
+//! The `crc2` at the end of an E-AC-3 frame covers everything after the
+//! sync word, as in AC-3, so [`crc_ok`] checks both.
 //!
 //! ## Cutting
 //!
@@ -229,10 +246,113 @@ pub fn first_block_dithers(frame: &[u8]) -> Option<bool> {
     Some(read(n)? != 0)
 }
 
-/// An opened AC-3 file.
+/// The fields of an E-AC-3 frame header (A/52 E.1.2.2) that indexing
+/// needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Eac3Header {
+    /// Sample rate, channels and LFE, as for AC-3.
+    pub params: StreamParams,
+    /// Frame length in bytes.
+    pub frame_len: usize,
+    /// `strmtyp`: 0 independent, 1 dependent, 2 independent and converted
+    /// from AC-3 (A/52 Table E.1.1).
+    pub stream_type: u8,
+    /// `substreamid`: 0 for the main programme.
+    pub substream_id: u8,
+    /// Audio blocks of 256 samples in the frame: 1, 2, 3 or 6.
+    pub blocks: u8,
+}
+
+impl Eac3Header {
+    /// Samples per channel in the frame.
+    pub fn samples(&self) -> u32 {
+        u32::from(self.blocks) * 256
+    }
+}
+
+/// Parses an E-AC-3 frame header at the start of `b`.
+/// [`HeaderError::Invalid`] for anything that is not E-AC-3, AC-3
+/// included.
+pub fn parse_eac3_header(b: &[u8]) -> std::result::Result<Eac3Header, HeaderError> {
+    if b.len() < 2 {
+        return Err(HeaderError::Truncated);
+    }
+    if b[0] != 0x0B || b[1] != 0x77 {
+        return Err(HeaderError::Invalid);
+    }
+    if b.len() < 6 {
+        return Err(HeaderError::Truncated);
+    }
+    // A/52 E.1.2.2 bsi, all byte aligned up to bsid:
+    // byte 2: strmtyp (2), substreamid (3), frmsiz bits 10..8 (3)
+    // byte 3: frmsiz bits 7..0
+    // byte 4: fscod (2), numblkscod or fscod2 (2), acmod (3), lfeon (1)
+    // byte 5: bsid (5), dialnorm...
+    let stream_type = b[2] >> 6;
+    let substream_id = (b[2] >> 3) & 7;
+    let frame_words = ((usize::from(b[2]) & 7) << 8 | usize::from(b[3])) + 1;
+    let fscod = b[4] >> 6;
+    let code = (b[4] >> 4) & 3;
+    let acmod = (b[4] >> 1) & 7;
+    let lfe = b[4] & 1 != 0;
+    let bsid = b[5] >> 3;
+    // bsid 11..15 are reserved versions a decoder must not play (A/52
+    // E.1.3.1.6); 16 is E-AC-3. strmtyp 3 is reserved.
+    if bsid != 16 || stream_type == 3 {
+        return Err(HeaderError::Invalid);
+    }
+    let (sample_rate, blocks) = if fscod == 3 {
+        // fscod2 (Table E.1.3): half sample rates, always six blocks.
+        let rate = match code {
+            0 => 24_000,
+            1 => 22_050,
+            2 => 16_000,
+            _ => return Err(HeaderError::Invalid),
+        };
+        (rate, 6)
+    } else {
+        // Table E.1.2: numblkscod 0..3 = 1, 2, 3, 6 blocks.
+        (
+            [48_000, 44_100, 32_000][usize::from(fscod)],
+            [1, 2, 3, 6][usize::from(code)],
+        )
+    };
+    Ok(Eac3Header {
+        params: StreamParams {
+            sample_rate,
+            acmod,
+            lfe,
+        },
+        frame_len: frame_words * 2,
+        stream_type,
+        substream_id,
+        blocks,
+    })
+}
+
+/// A frame header of either kind, as indexing sees it: stream parameters,
+/// frame length in bytes, samples, and for E-AC-3 whether the frame
+/// belongs to independent substream 0.
+fn parse_any(
+    b: &[u8],
+    eac3: bool,
+) -> std::result::Result<(StreamParams, usize, u32, bool), HeaderError> {
+    if eac3 {
+        let h = parse_eac3_header(b)?;
+        let main = h.stream_type != 1 && h.substream_id == 0;
+        Ok((h.params, h.frame_len, h.samples(), main))
+    } else {
+        let (p, size) = parse_header(b)?;
+        Ok((p, size, FRAME_SAMPLES, true))
+    }
+}
+
+/// An opened AC-3 or E-AC-3 file.
 #[derive(Debug, Clone)]
 pub struct Ac3File {
     params: StreamParams,
+    /// Whether the frames are E-AC-3 (see the module documentation).
+    eac3: bool,
     /// The ID3v2 tag in front, verbatim (empty without one).
     id3_raw: Vec<u8>,
     tags: Tags,
@@ -267,14 +387,25 @@ impl Ac3File {
         let mut w = Window::new(r, len);
         let mut packets = Vec::new();
         let mut params: Option<StreamParams> = None;
+        // AC-3 or E-AC-3, decided by the first frame header.
+        let eac3 = {
+            let hb = w.bytes(start, 8)?;
+            parse_header(hb) == Err(HeaderError::Eac3) && parse_eac3_header(hb).is_ok()
+        };
         let mut pos = start;
+        let mut next_sample = 0u64;
         let mut junk_from: Option<u64> = None;
         while pos < len {
             w.keep = pos;
             let hb = w.bytes(pos, 8)?;
-            let parsed = parse_header(hb);
+            let parsed = parse_any(hb, eac3);
             let frame = match parsed {
-                Ok((p, size)) => {
+                Ok((_, _, _, false)) => {
+                    return Err(ContainerError::Unsupported(format!(
+                        "E-AC-3 with dependent or additional substreams (7.1 or several programmes, frame at byte {pos})"
+                    )));
+                }
+                Ok((p, size, samples, true)) => {
                     let end = pos + size as u64;
                     if end > len {
                         warnings.push(format!(
@@ -287,7 +418,7 @@ impl Ac3File {
                     let confirmed = end == len
                         || w.bytes(end, 2)? == [0x0B, 0x77]
                         || crc_ok(w.bytes(pos, size as u64)?);
-                    confirmed.then_some((p, size))
+                    confirmed.then_some((p, size, samples))
                 }
                 Err(HeaderError::Truncated) => {
                     warnings.push(format!("ignoring {} trailing bytes", len - pos));
@@ -300,7 +431,7 @@ impl Ac3File {
                 }
                 Err(_) => None,
             };
-            let Some((p, size)) = frame else {
+            let Some((p, size, samples)) = frame else {
                 junk_from.get_or_insert(pos);
                 pos += 1;
                 continue;
@@ -322,14 +453,15 @@ impl Ac3File {
             }
             packets.push(PacketInfo {
                 byte_offset: pos,
-                // At most 3840 bytes.
+                // At most 3840 bytes (AC-3) or 4096 (E-AC-3).
                 byte_len: size as u32,
-                first_sample: packets.len() as u64 * u64::from(FRAME_SAMPLES),
-                n_samples: FRAME_SAMPLES,
+                first_sample: next_sample,
+                n_samples: samples,
                 hidden_before: 0,
                 hidden_after: 0,
                 flags: PacketFlags { independent: false },
             });
+            next_sample += u64::from(samples);
             pos += size as u64;
         }
         if let Some(j) = junk_from {
@@ -345,6 +477,7 @@ impl Ac3File {
             .map_err(|e| ContainerError::InvalidPlan(format!("internal index error: {e}")))?;
         Ok(Self {
             params,
+            eac3,
             id3_raw,
             tags: tag.tags,
             id3_other: tag.other,
@@ -355,7 +488,15 @@ impl Ac3File {
 
     /// Whether any frame's first block asks for dither (see
     /// [`first_block_dithers`]). Reads frame headers until one does.
+    ///
+    /// E-AC-3 dithers unless a frame says otherwise: `dithflag` is 1 for
+    /// every channel when `dithflage` is 0 (A/52 E.1.3.2), and reaching
+    /// that flag means parsing the whole long E-AC-3 bit stream
+    /// information, so an E-AC-3 stream is assumed to dither.
     pub fn uses_dither<R: Read + Seek + ?Sized>(&self, r: &mut R) -> Result<bool> {
+        if self.eac3 {
+            return Ok(true);
+        }
         // The bit stream information and the start of the first block fit
         // in 128 bytes even with the largest additional information.
         let mut head = [0u8; 128];
@@ -368,6 +509,11 @@ impl Ac3File {
             }
         }
         Ok(false)
+    }
+
+    /// Whether the frames are E-AC-3 rather than AC-3.
+    pub fn is_eac3(&self) -> bool {
+        self.eac3
     }
 
     /// The stream's parameters.
@@ -670,5 +816,92 @@ mod tests {
         file.extend(&frame);
         let f = Ac3File::open(&mut std::io::Cursor::new(&file)).expect("opens");
         assert_eq!(f.index().packets().len(), 2);
+    }
+
+    /// An E-AC-3 frame of `words` 16-bit words with the given header
+    /// fields and a valid `crc2`.
+    fn eac3_frame(strmtyp: u8, fscod: u8, code: u8, acmod: u8, lfe: bool, words: usize) -> Vec<u8> {
+        let frmsiz = words - 1;
+        let mut f = vec![
+            0x0B,
+            0x77,
+            (strmtyp << 6) | ((frmsiz >> 8) as u8 & 7),
+            frmsiz as u8,
+            (fscod << 6) | (code << 4) | (acmod << 1) | u8::from(lfe),
+            16 << 3,
+        ];
+        f.resize(words * 2 - 2, 0x5A);
+        let crc = crc16(&f[2..]);
+        f.extend(crc.to_be_bytes());
+        f
+    }
+
+    #[test]
+    fn eac3_headers() {
+        let h = parse_eac3_header(&eac3_frame(0, 0, 3, 7, true, 100)).expect("valid");
+        assert_eq!(h.params.channels(), 6);
+        assert_eq!(
+            (h.params.sample_rate, h.blocks, h.frame_len),
+            (48_000, 6, 200)
+        );
+        assert_eq!(h.samples(), 1536);
+        for (code, blocks) in [(0, 1), (1, 2), (2, 3), (3, 6)] {
+            let h = parse_eac3_header(&eac3_frame(0, 1, code, 2, false, 64)).expect("valid");
+            assert_eq!((h.params.sample_rate, h.blocks), (44_100, blocks));
+        }
+        // fscod 3: half rates in fscod2, always six blocks.
+        for (code, rate) in [(0, 24_000), (1, 22_050), (2, 16_000)] {
+            let h = parse_eac3_header(&eac3_frame(0, 3, code, 1, false, 64)).expect("valid");
+            assert_eq!((h.params.sample_rate, h.blocks), (rate, 6));
+        }
+        assert_eq!(
+            parse_eac3_header(&eac3_frame(0, 3, 3, 1, false, 64)),
+            Err(HeaderError::Invalid)
+        );
+        assert_eq!(
+            parse_eac3_header(&eac3_frame(3, 0, 3, 1, false, 64)),
+            Err(HeaderError::Invalid)
+        );
+        // The largest frame: 2048 words.
+        assert_eq!(
+            parse_eac3_header(&eac3_frame(0, 0, 3, 2, false, 2048))
+                .expect("valid")
+                .frame_len,
+            4096
+        );
+        // AC-3 is not E-AC-3 and vice versa.
+        assert_eq!(
+            parse_eac3_header(&header(2, false)),
+            Err(HeaderError::Invalid)
+        );
+        assert_eq!(
+            parse_header(&eac3_frame(0, 0, 3, 2, false, 64)),
+            Err(HeaderError::Eac3)
+        );
+        assert_eq!(
+            parse_eac3_header(&[0x0B, 0x77, 0, 0]),
+            Err(HeaderError::Truncated)
+        );
+        assert!(crc_ok(&eac3_frame(0, 0, 3, 2, false, 64)));
+    }
+
+    #[test]
+    fn eac3_frames_of_different_lengths_are_indexed() {
+        // 1, 2, 3 and 6 blocks: the timeline advances by each frame's own
+        // samples.
+        let mut file = Vec::new();
+        for code in [3, 0, 1, 2, 3] {
+            file.extend(eac3_frame(0, 0, code, 2, false, 64));
+        }
+        let f = Ac3File::open(&mut std::io::Cursor::new(&file)).expect("opens");
+        assert!(f.is_eac3());
+        assert!(f.warnings().is_empty(), "{:?}", f.warnings());
+        let starts: Vec<u64> = f.index().packets().iter().map(|p| p.first_sample).collect();
+        assert_eq!(starts, [0, 1536, 1792, 2304, 3072]);
+        assert_eq!(f.index().total_samples(), 3072 + 1536);
+        // A dependent substream frame stops opening with a clear error.
+        file.extend(eac3_frame(1, 0, 3, 2, false, 64));
+        let err = Ac3File::open(&mut std::io::Cursor::new(&file)).expect_err("refused");
+        assert!(matches!(err, ContainerError::Unsupported(_)), "{err:?}");
     }
 }

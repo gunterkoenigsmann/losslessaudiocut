@@ -182,6 +182,13 @@ $og -i "$tmp/cb.wav" -fflags +bitexact -c:a ac3_fixed -b:a 384k ac3_51_48k.ac3
 $synth "$tmp/cc.wav" 32000 1 16 0.5 0 speech
 $og -i "$tmp/cc.wav" -fflags +bitexact -c:a ac3_fixed -b:a 64k ac3_mono_32k.ac3
 
+# Raw E-AC-3 (issue #81), encoded by ffmpeg's native E-AC-3 encoder from
+# the same sources: independent substream 0 only, six blocks per frame
+# (the encoder writes nothing else).
+$og -i "$tmp/ca.wav" -fflags +bitexact -c:a eac3 -b:a 192k eac3_stereo_44k.ec3
+$og -i "$tmp/cb.wav" -fflags +bitexact -c:a eac3 -b:a 384k eac3_51_48k.eac3
+$og -i "$tmp/cc.wav" -fflags +bitexact -c:a eac3 -b:a 64k eac3_mono_32k.ec3
+
 # Raw AAC in ADTS (.aac), encoded by ffmpeg's native AAC encoder: stereo at
 # 44.1 kHz and mono speech at 22.05 kHz without perceptual noise
 # substitution (bit-exact cuts), and one with it (see tests/adts.rs).
