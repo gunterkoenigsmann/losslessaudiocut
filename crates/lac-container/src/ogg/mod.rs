@@ -69,7 +69,9 @@
 //!   there, by the part of the pre-skip that lies in that packet. The file
 //!   is correct; opusfile decodes it exactly. ffmpeg also ignores the end
 //!   trim when a stream's first audio page is its last, so the last packet
-//!   gets a page of its own.
+//!   gets a page of its own. A one-packet stream (only possible at the
+//!   file's start, where there is no pre-roll) keeps a single page; opusfile
+//!   decodes that exactly too, also inside a chain (tested, issue #14).
 //! - Speex: kept packets only, and all kept parts of a link go into one
 //!   stream, because ffmpeg and speexdec mishandle chained Speex and
 //!   chaining would not help: Speex has no pre-skip to hide pre-roll. The
