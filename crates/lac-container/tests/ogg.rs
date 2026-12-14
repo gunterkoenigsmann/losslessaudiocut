@@ -17,6 +17,9 @@
 //!    decoder converges. Speex must match bit for bit up to the first join;
 //!    after a join anything goes for [`SPEEX_JOIN_WINDOW`], and from then on
 //!    the difference must stay below [`SPEEX_JOIN_TOLERANCE`] (issue #17).
+//!    Opus is also decoded with `opusdec` (libopusfile), a second Ogg
+//!    reader that, unlike ffmpeg, trims every chained link exactly
+//!    (issue #14).
 //! 3. That decoder's output length equals the planned length, so an
 //!    independent demuxer agrees with our granule positions.
 
@@ -28,7 +31,7 @@ mod common;
 use std::io::Cursor;
 use std::ops::Range;
 
-use common::{ffmpeg_decode, fixture, oggdec_decode, temp_file};
+use common::{ffmpeg_decode, fixture, oggdec_decode, opusdec_decode, temp_file};
 use lac_container::ogg::OggFile;
 use lac_container::ogg::codec::CodecKind;
 use lac_core::{CutPlan, EditList, SourceId, Tags, plan_cut};
@@ -211,15 +214,45 @@ fn link_ends(f: &OggFile, src: &[u8]) -> Vec<u64> {
 /// every link with a fresh decoder and honour its end trim, and so does
 /// our timeline, so a link boundary is no join point.
 fn assert_decodes_like_source(name: &str, src: &[u8], out: &[u8], plans: &[CutPlan]) {
+    assert_decodes_like_source_by(Decoder::Reference, name, src, out, plans);
+}
+
+/// The independent decoders [`assert_decodes_like_source_by`] can use.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Decoder {
+    /// The codec's oracle-2 decoder, see [`decode`].
+    Reference,
+    /// `opusdec` (libopusfile), for Opus only: a second, independent Ogg
+    /// demuxer next to ffmpeg's. libopusfile honours pre-skip and end trim
+    /// in every chained link, so no ffmpeg mistrim exception applies
+    /// (issue #14).
+    Opusfile,
+}
+
+/// [`assert_decodes_like_source`] with a choice of decoder.
+fn assert_decodes_like_source_by(
+    decoder: Decoder,
+    name: &str,
+    src: &[u8],
+    out: &[u8],
+    plans: &[CutPlan],
+) {
     let f = open(src);
-    if f.codec() == CodecKind::Opus && plans.iter().any(|p| ffmpeg_mistrims(&f, src, p)) {
+    if decoder == Decoder::Reference
+        && f.codec() == CodecKind::Opus
+        && plans.iter().any(|p| ffmpeg_mistrims(&f, src, p))
+    {
         return;
     }
     let info = f.index().info();
     let frame = sample_bytes(f.codec()) * usize::from(info.channels);
     let src_path = temp_file(&format!("src-{name}"), src);
     let out_path = temp_file(&format!("out-{name}"), out);
-    let (Some(s), Some(o)) = (decode(f.codec(), &src_path), decode(f.codec(), &out_path)) else {
+    let run = |path: &std::path::Path| match decoder {
+        Decoder::Reference => decode(f.codec(), path),
+        Decoder::Opusfile => opusdec_decode(path),
+    };
+    let (Some(s), Some(o)) = (run(&src_path), run(&out_path)) else {
         return;
     };
     let total: u64 = plans.iter().map(CutPlan::output_len).sum();
@@ -524,6 +557,36 @@ fn one_packet_vorbis_part_survives_chaining() {
     assert_decodes_like_source(name, &src, &out, &p);
 }
 
+/// Issue #14: a kept part of a single Opus packet becomes a chained stream
+/// whose first audio page is also its last. libopusfile (`opusdec`) keeps
+/// that link, with its pre-skip and end trim, like every other one; the
+/// same holds for the slivers ffmpeg mistrims.
+#[test]
+fn one_packet_opus_parts_survive_chaining_in_opusfile() {
+    let name = "ogg_opus_stereo.opus";
+    let src = fixture(name);
+    let f = open(&src);
+    let len = f.index().total_samples();
+    // Packet 0 holds source samples 0..648 (the rest of it is pre-skip).
+    // Only a part at the file's start has no pre-roll packets before it, so
+    // only there can a stream be a single packet.
+    for deletes in [
+        vec![(300, 20_000)],
+        vec![(100, 20_000), (20_100, 30_000)],
+        vec![(600, len - 100)],
+    ] {
+        let p = delete(&f, &deletes);
+        assert_eq!(
+            p[0].packets.len(),
+            1,
+            "{deletes:?}: first part is one packet"
+        );
+        let out = write(&src, &f, &p);
+        assert_packets_copied(&src, &out, &p);
+        assert_decodes_like_source_by(Decoder::Opusfile, name, &src, &out, &p);
+    }
+}
+
 /// Opus: a cut inside the source's pre-skip keeps exactly the audible part.
 #[test]
 fn opus_cut_near_start_respects_pre_skip() {
@@ -759,6 +822,9 @@ proptest! {
         let out = write(&src, &f, &p);
         assert_packets_copied(&src, &out, &p);
         assert_decodes_like_source(name, &src, &out, &p);
+        if f.codec() == CodecKind::Opus {
+            assert_decodes_like_source_by(Decoder::Opusfile, name, &src, &out, &p);
+        }
     }
 }
 

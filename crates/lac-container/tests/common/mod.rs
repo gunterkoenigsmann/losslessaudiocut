@@ -116,3 +116,31 @@ pub fn oggdec_decode(file: &Path) -> Option<Vec<u8>> {
     );
     Some(o.stdout)
 }
+
+/// Decodes an Ogg Opus file with `opusdec` (opus-tools, i.e. libopusfile
+/// and libopus) to interleaved 32-bit float little-endian samples at
+/// 48 kHz, or `None` if it is not installed.
+///
+/// A second Opus oracle next to ffmpeg: libopusfile is the reference Ogg
+/// Opus reader (RFC 7845) and applies pre-skip and end trim in every link
+/// of a chain. Its libopus output differs from ffmpeg's native decoder in
+/// the last float bits, so compare it only with itself.
+pub fn opusdec_decode(file: &Path) -> Option<Vec<u8>> {
+    let o = run_tool(
+        "opusdec",
+        &[
+            "--quiet".as_ref(),
+            "--float".as_ref(),
+            "--rate".as_ref(),
+            "48000".as_ref(),
+            file.as_os_str(),
+            "-".as_ref(),
+        ],
+    )?;
+    assert!(
+        o.status.success(),
+        "opusdec failed: {}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    Some(o.stdout)
+}
