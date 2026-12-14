@@ -38,13 +38,14 @@ else
 fi
 
 # The decoders behind lac-decode's codec_id() (crates/lac-decode/src/ffi.rs).
-# MP3, AAC and AC-3 come as float and fixed-point decoders; the float ones
+# MP3, AAC and AC-3 come as float and fixed-point decoders (E-AC-3: the
+# AC-3 decoder reads it only where eac3 is built too); the float ones
 # are what FFmpeg picks for the codec id, the fixed ones are kept so that a
 # preference change in FFmpeg cannot leave us without a decoder. No video
 # decoders: the Python API has no video preview.
 decoders=(
   flac vorbis opus speex
-  mp3 mp3float aac aac_fixed alac ac3 ac3_fixed amrnb amrwb
+  mp3 mp3float aac aac_fixed alac ac3 ac3_fixed eac3 amrnb amrwb
   pcm_s8 pcm_u8 pcm_s16le pcm_s16be pcm_s24le pcm_s24be pcm_s32le pcm_s32be
   pcm_f32le pcm_f32be pcm_f64le pcm_f64be pcm_alaw pcm_mulaw
 )

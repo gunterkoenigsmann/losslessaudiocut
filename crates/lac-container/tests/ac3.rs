@@ -1,7 +1,8 @@
-//! Tests of the raw AC-3 demuxer and muxer.
+//! Tests of the raw AC-3 and E-AC-3 demuxer and muxer.
 //!
 //! Fixtures come from `tests/fixtures/generate.sh` (ffmpeg's AC-3
-//! encoder: stereo at 44.1 kHz, 5.1 at 48 kHz, mono at 32 kHz).
+//! encoder: stereo at 44.1 kHz, 5.1 at 48 kHz, mono at 32 kHz; its E-AC-3
+//! encoder: stereo at 48 kHz, 5.1 at 44.1 kHz).
 //!
 //! Oracles:
 //! 1. Frames are copied verbatim: the output is the kept frames, byte for
@@ -32,10 +33,12 @@ use lac_core::{CutPlan, EditList, SourceId, Tags, plan_cuts};
 use proptest::prelude::*;
 
 /// Fixtures: (name, sample rate, channels, Dolby channel arrangement).
-const FIXTURES: [(&str, u32, u16, &str); 3] = [
+const FIXTURES: [(&str, u32, u16, &str); 5] = [
     ("ac3_stereo_44k.ac3", 44_100, 2, "2/0"),
     ("ac3_51_48k.ac3", 48_000, 6, "3/2.1"),
     ("ac3_mono_32k.ac3", 32_000, 1, "1/0"),
+    ("eac3_stereo_48k.eac3", 48_000, 2, "2/0"),
+    ("eac3_51_44k.eac3", 44_100, 6, "3/2.1"),
 ];
 
 /// Samples at the start of the output and after each join that may
@@ -43,9 +46,13 @@ const FIXTURES: [(&str, u32, u16, &str); 3] = [
 const JOIN_WINDOW: usize = 256;
 
 /// Decoder options that make ffmpeg's AC-3 output independent of where
-/// decoding started (see the module documentation), and the input format:
-/// ffmpeg's probe does not recognise a file of only one or two frames.
-const FFMPEG_OPTS: [&str; 4] = ["-cons_noisegen", "1", "-f", "ac3"];
+/// decoding started (see the module documentation), and the input format
+/// of `name`: ffmpeg's probe does not recognise a file of only one or two
+/// frames.
+fn ffmpeg_opts(name: &str) -> [&'static str; 4] {
+    let format = if name.contains("eac3") { "eac3" } else { "ac3" };
+    ["-cons_noisegen", "1", "-f", format]
+}
 
 fn open(bytes: &[u8]) -> Ac3File {
     Ac3File::open(&mut Cursor::new(bytes)).expect("valid AC-3")
@@ -97,7 +104,7 @@ fn assert_frames_copied(src: &[u8], out: &[u8], plans: &[CutPlan]) {
 
 fn ffmpeg_f32(name: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     let path = temp_file(name, bytes);
-    let d = ffmpeg_decode_with(&path, "f32le", &FFMPEG_OPTS);
+    let d = ffmpeg_decode_with(&path, "f32le", &ffmpeg_opts(name));
     let _ = std::fs::remove_file(path);
     d
 }
@@ -174,14 +181,76 @@ fn fixtures_open_cleanly() {
     assert_eq!(sizes, vec![834, 836]); // 192 kbit/s
 }
 
+/// The E-AC-3 fixtures are recognised as such, with six-block frames.
 #[test]
-fn eac3_is_rejected() {
-    let mut src = fixture("ac3_stereo_44k.ac3");
-    src[5] = (src[5] & 7) | (16 << 3); // bsid 16
-    match Ac3File::open(&mut Cursor::new(&src)) {
-        Err(ContainerError::Unsupported(m)) => assert!(m.contains("E-AC-3"), "{m}"),
-        other => panic!("{other:?}"),
+fn eac3_frames_are_read() {
+    for name in ["eac3_stereo_48k.eac3", "eac3_51_44k.eac3"] {
+        let src = fixture(name);
+        let f = open(&src);
+        assert_eq!(f.syntax(), ac3::Syntax::Eac3, "{name}");
+        for p in f.index().packets() {
+            assert_eq!(p.n_samples, 1536, "{name}");
+            let at = p.byte_offset as usize;
+            let h = ac3::parse_eac3_header(&src[at..]).expect("E-AC-3 header");
+            assert_eq!(h.size, p.byte_len as usize, "{name}");
+            assert_eq!(h.stream_type, ac3::StreamType::Independent, "{name}");
+        }
+        let c = lac_container::open(&mut Cursor::new(&src)).expect("opens");
+        assert_eq!(c.format_name(), "E-AC-3", "{name}");
     }
+}
+
+/// Sets the stream type and substream id of E-AC-3 frame `k` of `src`.
+fn retype_frame(src: &mut [u8], k: usize, strmtyp: u8, substream: u8) {
+    let f = open(src);
+    let at = f.index().packets()[k].byte_offset as usize;
+    src[at + 2] = (strmtyp << 6) | (substream << 3) | (src[at + 2] & 7);
+}
+
+/// Dependent substreams (7.1) and further programmes are refused rather
+/// than decoded with the wrong channels.
+#[test]
+fn eac3_substreams_are_refused() {
+    for (strmtyp, substream, what) in [
+        (1, 0, "dependent"),
+        (0, 1, "programme"),
+        (2, 3, "programme"),
+    ] {
+        let mut src = fixture("eac3_stereo_48k.eac3");
+        retype_frame(&mut src, 1, strmtyp, substream);
+        match Ac3File::open(&mut Cursor::new(&src)) {
+            Err(ContainerError::Unsupported(m)) => assert!(m.contains(what), "{m}"),
+            other => panic!("{strmtyp}/{substream}: {other:?}"),
+        }
+    }
+    // A stream converted from AC-3 (strmtyp 2) is an ordinary stream.
+    let mut src = fixture("eac3_stereo_48k.eac3");
+    let n = open(&src).index().packets().len();
+    for k in 0..n {
+        retype_frame(&mut src, k, 2, 0);
+    }
+    // The changed headers no longer match their CRCs, but every frame is
+    // still confirmed by the next sync word.
+    assert_eq!(open(&src).index().packets().len(), n);
+}
+
+/// A file is AC-3 or E-AC-3 throughout: frames of the other syntax are
+/// skipped as junk.
+#[test]
+fn syntaxes_do_not_mix() {
+    let ac3 = fixture("ac3_stereo_44k.ac3");
+    let eac3 = fixture("eac3_stereo_48k.eac3");
+    let first = open(&eac3).index().packets()[0];
+    let mut mixed = ac3.clone();
+    mixed.extend(&eac3[..first.byte_len as usize]);
+    mixed.extend(&ac3);
+    let f = open(&mixed);
+    assert_eq!(f.syntax(), ac3::Syntax::Ac3);
+    assert_eq!(
+        f.index().packets().len(),
+        2 * open(&ac3).index().packets().len()
+    );
+    assert_eq!(f.warnings().len(), 1, "{:?}", f.warnings());
 }
 
 #[test]
@@ -341,19 +410,27 @@ proptest! {
     }
 }
 
-/// ffmpeg's encoder asks for dither, so every fixture gets the note.
+/// ffmpeg's encoder asks for dither, so every AC-3 fixture gets the
+/// note; E-AC-3 streams always get theirs.
 #[test]
 fn dither_is_detected() {
     for (name, ..) in FIXTURES {
         let src = fixture(name);
         let f = open(&src);
-        assert!(
+        let eac3 = f.syntax() == ac3::Syntax::Eac3;
+        assert_eq!(
             f.uses_dither(&mut Cursor::new(&src)).expect("reads"),
+            !eac3,
             "{name}"
         );
         let c = lac_container::open(&mut Cursor::new(&src)).expect("opens");
         let notes = c.cut_notes(&mut Cursor::new(&src)).expect("reads");
-        assert_eq!(notes, vec![ac3::DITHER_NOTE.to_owned()], "{name}");
+        let note = if eac3 {
+            ac3::EAC3_DITHER_NOTE
+        } else {
+            ac3::DITHER_NOTE
+        };
+        assert_eq!(notes, vec![note.to_owned()], "{name}");
     }
 }
 

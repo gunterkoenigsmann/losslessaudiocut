@@ -624,6 +624,7 @@ fn codec_noise_is_noted() {
     for (name, note) in [
         ("mp4_aac_pns_44k.m4a", Some("perceptual noise substitution")),
         ("ac3_stereo_44k.ac3", Some("dither noise")),
+        ("eac3_stereo_48k.eac3", Some("dither noise")),
         (
             "adts_aac_pns_44k.aac",
             Some("perceptual noise substitution"),

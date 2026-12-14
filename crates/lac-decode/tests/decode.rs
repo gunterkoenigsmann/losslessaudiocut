@@ -41,7 +41,7 @@ fn ffmpeg_file(path: &Path) -> Option<Vec<f32>> {
     // AC-3: seed the dither generator per frame, as lac-decode does (see
     // lac_container::ac3); the default stream-wide generator gives
     // different noise to every decoder that starts elsewhere.
-    let ac3 = path.extension().is_some_and(|e| e == "ac3");
+    let ac3 = path.extension().is_some_and(|e| e == "ac3" || e == "eac3");
     let opts: &[&str] = if ac3 { &["-cons_noisegen", "1"] } else { &[] };
     let out = match Command::new("ffmpeg")
         .args(["-v", "error"])
@@ -72,12 +72,14 @@ fn ffmpeg_file(path: &Path) -> Option<Vec<f32>> {
 }
 
 /// Fixtures whose timeline ffmpeg reproduces exactly.
-const EXACT: [&str; 38] = [
+const EXACT: [&str; 40] = [
     "adts_aac_stereo_44k.aac",
     "adts_aac_mono_22k.aac",
     "ac3_stereo_44k.ac3",
     "ac3_51_48k.ac3",
     "ac3_mono_32k.ac3",
+    "eac3_stereo_48k.eac3",
+    "eac3_51_44k.eac3",
     "mp4_alac_stereo16_44k.m4a",
     "mp4_alac_mono24_48k.m4a",
     "mp4_alac_fragmented_48k.m4a",
@@ -307,12 +309,14 @@ fn sink_can_stop_decoding() {
 }
 
 /// Every fixture with its chained and damaged variants.
-const ALL: [&str; 56] = [
+const ALL: [&str; 58] = [
     "adts_aac_stereo_44k.aac",
     "adts_aac_mono_22k.aac",
     "ac3_stereo_44k.ac3",
     "ac3_51_48k.ac3",
     "ac3_mono_32k.ac3",
+    "eac3_stereo_48k.eac3",
+    "eac3_51_44k.eac3",
     "mp4_alac_stereo16_44k.m4a",
     "mp4_alac_mono24_48k.m4a",
     "mp4_alac_stereo24_44k.m4a",

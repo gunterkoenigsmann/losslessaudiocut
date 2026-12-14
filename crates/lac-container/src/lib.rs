@@ -9,7 +9,7 @@
 //!
 //! Supported so far: [`wav`], [`aiff`], [`flac`], [`ogg`] (Vorbis, Opus, Speex),
 //! [`mp3`], [`mkv`] (Matroska/WebM with Opus, also with video), [`mp4`] (MP4/M4A with
-//! AAC, ALAC, Opus, AMR or PCM), [`adts`] (raw AAC) and [`ac3`] (raw AC-3). [`open`] detects the format
+//! AAC, ALAC, Opus, AMR or PCM), [`adts`] (raw AAC) and [`ac3`] (raw AC-3 and E-AC-3). [`open`] detects the format
 //! from the file's content and returns it behind the common [`Container`]
 //! interface. Each format also reads and writes its tags; the shared tag
 //! formats live in [`tags`].
@@ -565,7 +565,10 @@ impl Container for mp4::Mp4File {
 
 impl Container for ac3::Ac3File {
     fn format_name(&self) -> &'static str {
-        "AC-3"
+        match self.syntax() {
+            ac3::Syntax::Ac3 => "AC-3",
+            ac3::Syntax::Eac3 => "E-AC-3",
+        }
     }
     fn details(&self) -> String {
         self.params().layout()
@@ -583,11 +586,7 @@ impl Container for ac3::Ac3File {
         ac3::Ac3File::tags(self)
     }
     fn cut_notes(&self, r: &mut dyn ReadSeek) -> Result<Vec<String>> {
-        Ok(if self.uses_dither(r)? {
-            vec![ac3::DITHER_NOTE.to_owned()]
-        } else {
-            Vec::new()
-        })
+        ac3::Ac3File::cut_notes(self, r)
     }
     fn write_cut(
         &self,

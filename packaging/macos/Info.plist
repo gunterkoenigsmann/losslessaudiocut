@@ -29,6 +29,7 @@
                 <string>public.mp3</string>
                 <string>public.mpeg-4-audio</string>
                 <string>public.ac3-audio</string>
+                <string>public.enhanced-ac3-audio</string>
                 <string>public.aac-audio</string>
                 <string>org.xiph.ogg-audio</string>
                 <string>org.xiph.opus</string>
@@ -45,6 +46,28 @@
          other app or the system declares the type. -->
     <key>UTImportedTypeDeclarations</key>
     <array>
+        <dict>
+            <key>UTTypeIdentifier</key>
+            <string>public.enhanced-ac3-audio</string>
+            <key>UTTypeDescription</key>
+            <string>E-AC-3 audio</string>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.audio</string>
+            </array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>eac3</string>
+                    <string>ec3</string>
+                </array>
+                <key>public.mime-type</key>
+                <array>
+                    <string>audio/eac3</string>
+                </array>
+            </dict>
+        </dict>
         <dict>
             <key>UTTypeIdentifier</key>
             <string>org.xiph.ogg-audio</string>

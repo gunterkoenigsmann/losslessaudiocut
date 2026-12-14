@@ -182,6 +182,15 @@ $og -i "$tmp/cb.wav" -fflags +bitexact -c:a ac3_fixed -b:a 384k ac3_51_48k.ac3
 $synth "$tmp/cc.wav" 32000 1 16 0.5 0 speech
 $og -i "$tmp/cc.wav" -fflags +bitexact -c:a ac3_fixed -b:a 64k ac3_mono_32k.ac3
 
+# Raw E-AC-3 (Dolby Digital Plus), encoded by ffmpeg's native E-AC-3
+# encoder: one independent substream of six-block frames, stereo at 48 kHz
+# and 5.1 at 44.1 kHz. ffmpeg cannot write fewer blocks per frame, halved
+# sample rates or dependent substreams; unit tests cover their headers.
+$synth "$tmp/ea.wav" 48000 2 16 1.0
+$og -i "$tmp/ea.wav" -fflags +bitexact -c:a eac3 -b:a 128k eac3_stereo_48k.eac3
+$synth "$tmp/eb.wav" 44100 6 16 0.5
+$og -i "$tmp/eb.wav" -fflags +bitexact -c:a eac3 -b:a 384k eac3_51_44k.eac3
+
 # Raw AAC in ADTS (.aac), encoded by ffmpeg's native AAC encoder: stereo at
 # 44.1 kHz and mono speech at 22.05 kHz without perceptual noise
 # substitution (bit-exact cuts), and one with it (see tests/adts.rs).

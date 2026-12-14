@@ -50,7 +50,9 @@ pub enum Codec {
     /// Apple Lossless; the extradata is the 36-byte `alac` box of the MP4
     /// sample description (size, type, version, ALACSpecificConfig).
     Alac,
-    /// AC-3 (ATSC A/52); no extradata. Packets are whole sync frames.
+    /// AC-3 or E-AC-3 (ATSC A/52 and its Annex E); no extradata. Packets
+    /// are whole sync frames. libavcodec's AC-3 decoder reads both
+    /// syntaxes (where it is built with the E-AC-3 decoder).
     Ac3,
     /// AMR narrowband (3GPP TS 26.071), 8 kHz mono; no extradata. Each
     /// packet holds one or more frames in the storage format (RFC 4867 5.3:
