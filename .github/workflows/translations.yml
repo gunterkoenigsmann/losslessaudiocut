@@ -46,10 +46,16 @@ jobs:
         with:
           ref: main
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install gettext
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gettext
-      # The example only needs lac-app and what it depends on, not FFmpeg
-      # or wxWidgets.
+      # gettext for msgmerge/msgfmt. The example builds lac-app, which
+      # depends on lac-decode (FFmpeg's libraries, bindings made with
+      # libclang) and lac-playback (cpal, ALSA on Linux), but not on
+      # wxWidgets (issue #206).
+      - name: Install gettext and the libraries lac-app builds against
+        run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          gettext libasound2-dev pkg-config clang
+          libavcodec-dev libavformat-dev libavutil-dev libswresample-dev
+          libswscale-dev libavfilter-dev libavdevice-dev
       - name: Extract the texts
         run: cargo run -p lac-app --example update_pot
       - name: Merge into the translations
