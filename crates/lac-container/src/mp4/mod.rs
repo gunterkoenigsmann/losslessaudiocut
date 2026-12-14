@@ -126,8 +126,9 @@ use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::ops::Range;
 
 use lac_core::{
-    AudioStreamInfo, CutCapabilities, CutPlan, MediaTime, PacketFlags, PacketIndex, PacketInfo,
-    PlanError, Rounding, Tags, VideoCutPlan, plan_av_cuts, plan_cuts, rescale,
+    AudioStreamInfo, CutCapabilities, CutPlan, EncodedSpan, MediaTime, PacketFlags, PacketIndex,
+    PacketInfo, PlanError, ReencodeSpan, Rounding, SmartCutPlan, Tags, VideoCodec, VideoCutPlan,
+    VideoIndex, VideoSegment, plan_av_cuts, plan_av_smart_cuts, plan_cuts, rescale,
 };
 
 use crate::{ContainerError, Result};
@@ -663,6 +664,14 @@ impl Mp4File {
         R: Read + Seek + ?Sized,
         W: Write + Seek + ?Sized,
     {
+        self.check_audio_plans(plans)?;
+        let video_out = self.video_track(plans)?;
+        self.write_cut_with(r, plans, video_out, tags, w)
+    }
+
+    /// Rejects audio plans that do not fit the source or trim where the
+    /// codec cannot.
+    fn check_audio_plans(&self, plans: &[CutPlan]) -> Result<()> {
         let n = self.entry_raw.len();
         let kept: Vec<&CutPlan> = plans.iter().filter(|p| !p.packets.is_empty()).collect();
         for (i, p) in kept.iter().enumerate() {
@@ -681,8 +690,77 @@ impl Mp4File {
                 )));
             }
         }
+        Ok(())
+    }
+
+    /// Plans a smart cut of the kept `ranges` (see
+    /// [`lac_core::plan_av_smart_cuts`]): joins are frame-exact, the
+    /// pictures between a join and the nearest keyframe are to be
+    /// re-encoded. `None` when the file has no video track whose pictures
+    /// [`Mp4File::write_smart_cut`] can splice (only H.264 so far).
+    pub fn plan_smart(
+        &self,
+        ranges: &[Range<u64>],
+    ) -> std::result::Result<Option<Vec<SmartCutPlan>>, PlanError> {
+        let Some(v) = self
+            .video
+            .as_ref()
+            .filter(|v| v.index().info().codec == VideoCodec::H264)
+        else {
+            return Ok(None);
+        };
+        if crate::avc::AvcConfig::parse(v.codec_config()).is_err() {
+            return Ok(None);
+        }
+        plan_av_smart_cuts(
+            &self.index,
+            self.capabilities(),
+            v.index(),
+            self.video_offset(v),
+            ranges,
+            true,
+        )
+        .map(Some)
+    }
+
+    /// Writes a smart cut planned by [`Mp4File::plan_smart`]: like
+    /// [`Mp4File::write_cut`], with the pictures of each
+    /// [`VideoSegment::Reencode`] taken from `encoded` (one entry per such
+    /// segment, in order). Their parameter sets are added to the sample
+    /// entry's `avcC`, next to the source's, so one track holds both.
+    pub fn write_smart_cut<R, W>(
+        &self,
+        r: &mut R,
+        plans: &[SmartCutPlan],
+        encoded: &[EncodedSpan],
+        tags: Option<&Tags>,
+        w: &mut W,
+    ) -> Result<()>
+    where
+        R: Read + Seek + ?Sized,
+        W: Write + Seek + ?Sized,
+    {
+        let audio: Vec<CutPlan> = plans.iter().map(|p| p.audio.clone()).collect();
+        self.check_audio_plans(&audio)?;
+        let video_out = self.smart_video_track(plans, encoded)?;
+        self.write_cut_with(r, &audio, video_out, tags, w)
+    }
+
+    /// The part of [`Mp4File::write_cut`] after the video track is built.
+    fn write_cut_with<R, W>(
+        &self,
+        r: &mut R,
+        plans: &[CutPlan],
+        video_out: Option<(mux::TrakOut, Vec<VideoSample>)>,
+        tags: Option<&Tags>,
+        w: &mut W,
+    ) -> Result<()>
+    where
+        R: Read + Seek + ?Sized,
+        W: Write + Seek + ?Sized,
+    {
+        let kept: Vec<&CutPlan> = plans.iter().filter(|p| !p.packets.is_empty()).collect();
         let tags = tags.unwrap_or(&self.tags);
-        let video_out = self.video_track(plans)?;
         let video = video_out
             .as_ref()
             .map(|(t, frames)| (t.clone(), frames.as_slice()));
@@ -759,46 +837,131 @@ impl Mp4File {
     /// part gets whatever duration that needs. The edit list hides what the
     /// first part shows before its actual start and the last part after
     /// its actual end.
-    fn video_track(&self, plans: &[CutPlan]) -> Result<Option<(mux::TrakOut, Vec<usize>)>> {
+    fn video_track(&self, plans: &[CutPlan]) -> Result<Option<(mux::TrakOut, Vec<VideoSample>)>> {
         let Some(v) = &self.video else {
             return Ok(None);
         };
-        let parts: Vec<&VideoCutPlan> = plans
-            .iter()
-            .filter_map(|p| p.video.as_ref())
-            .filter(|p| !p.frames.is_empty())
-            .collect();
-        if parts.is_empty() {
-            return Ok(None);
-        }
         let index = v.index();
-        let n = index.frames().len();
-        let mut frames = Vec::new();
+        let mut pieces = Vec::new();
+        let mut first = None;
+        for (i, p) in plans.iter().enumerate() {
+            let Some(vp) = p.video.as_ref().filter(|p| !p.frames.is_empty()) else {
+                continue;
+            };
+            first.get_or_insert(i);
+            pieces.push(Piece::copied(index, vp)?);
+        }
+        let Some(first) = first else {
+            return Ok(None);
+        };
+        let audio: Vec<Range<u64>> = plans.iter().map(|p| p.actual.clone()).collect();
+        self.build_video_track(v, &pieces, &audio, first, v.stsd().to_vec())
+            .map(Some)
+    }
+
+    /// The video track of a smart cut, see [`Mp4File::write_smart_cut`].
+    fn smart_video_track(
+        &self,
+        plans: &[SmartCutPlan],
+        encoded: &[EncodedSpan],
+    ) -> Result<Option<(mux::TrakOut, Vec<VideoSample>)>> {
+        let Some(v) = &self.video else {
+            return Ok(None);
+        };
+        let index = v.index();
+        let mut pieces = Vec::new();
+        let mut first = None;
+        let mut spans = encoded.iter();
+        let mut config = None;
+        for (i, p) in plans.iter().enumerate() {
+            for s in &p.video.segments {
+                first.get_or_insert(i);
+                match s {
+                    VideoSegment::Copy(c) => pieces.push(Piece::copied(index, c)?),
+                    VideoSegment::Reencode(span) => {
+                        let enc = spans.next().ok_or_else(|| {
+                            ContainerError::InvalidPlan(
+                                "fewer re-encoded spans than planned".into(),
+                            )
+                        })?;
+                        let cfg = match &mut config {
+                            Some(c) => c,
+                            None => config.insert(
+                                crate::avc::AvcConfig::parse(v.codec_config()).map_err(|_| {
+                                    ContainerError::Unsupported(
+                                        "re-encoding pictures of this video codec".into(),
+                                    )
+                                })?,
+                            ),
+                        };
+                        let (sps, pps): (Vec<Vec<u8>>, Vec<Vec<u8>>) = enc
+                            .parameter_sets
+                            .iter()
+                            .cloned()
+                            .partition(|n| crate::avc::nal_type(n) == crate::avc::NAL_SPS);
+                        cfg.add(&sps, &pps);
+                        pieces.push(Piece::encoded(index, span, enc)?);
+                    }
+                }
+            }
+        }
+        if spans.next().is_some() {
+            return Err(ContainerError::InvalidPlan(
+                "more re-encoded spans than planned".into(),
+            ));
+        }
+        let Some(first) = first else {
+            return Ok(None);
+        };
+        let stsd = match &config {
+            Some(c) => crate::avc::replace_avcc(v.stsd(), c)?,
+            None => v.stsd().to_vec(),
+        };
+        let audio: Vec<Range<u64>> = plans.iter().map(|p| p.audio.actual.clone()).collect();
+        self.build_video_track(v, &pieces, &audio, first, stsd)
+            .map(Some)
+    }
+
+    /// The video track of a cut made of `pieces` (copied runs and
+    /// re-encoded pictures, in output order), for the audio parts
+    /// `audio` (source sample ranges per plan), of which the plan
+    /// `first` is the first with pictures.
+    ///
+    /// Frames keep their durations, composition offsets and keyframe
+    /// flags. Each piece's decode and presentation times are shifted so its
+    /// first shown frame follows the last shown frame of the piece before;
+    /// the last decoded frame of a piece gets whatever duration that
+    /// needs. The edit list hides what the first piece shows before its
+    /// actual start and the last piece after its actual end.
+    fn build_video_track(
+        &self,
+        v: &video::Mp4Video,
+        pieces: &[Piece],
+        audio: &[Range<u64>],
+        first: usize,
+        stsd: Vec<u8>,
+    ) -> Result<(mux::TrakOut, Vec<VideoSample>)> {
+        let index = v.index();
+        let mut samples = Vec::new();
+        let mut sizes = Vec::new();
         let mut durations: Vec<u32> = Vec::new();
         let mut ctts = Vec::new();
         let mut sync = Vec::new();
-        // Output time = source time + shift of the part.
+        // Output time = source time + shift of the piece.
         let mut first_shift = 0;
         // End of the decode times and of the shown span so far (output).
         let mut dts_end: MediaTime = 0;
         let mut shown_end: MediaTime = 0;
-        for (i, p) in parts.iter().enumerate() {
-            if p.frames.end > n || !index.frames()[p.frames.start].sync {
-                return Err(ContainerError::InvalidPlan(format!(
-                    "video frames {:?} do not start at a keyframe inside the track ({n} frames)",
-                    p.frames
-                )));
-            }
-            let first_dts = index.decode_time(p.frames.start);
+        for (i, p) in pieces.iter().enumerate() {
             let shift = if i == 0 {
-                first_shift = -first_dts;
+                first_shift = -p.first_dts;
                 first_shift
             } else {
-                // Shown right after the previous part, unless the decode
+                // Shown right after the previous piece, unless the decode
                 // times would run backwards (a deeper frame reordering than
                 // before): then the previous picture stays a little longer.
-                let shift = (shown_end - p.actual.start).max(dts_end - first_dts);
-                let gap = first_dts + shift - dts_end;
+                let shift = (shown_end - p.actual.start).max(dts_end - p.first_dts);
+                let gap = p.first_dts + shift - dts_end;
                 if let Some(d) = durations.last_mut() {
                     *d = u32::try_from(MediaTime::from(*d) + gap).map_err(|_| {
                         ContainerError::InvalidPlan("video join gap too large".into())
@@ -806,16 +969,14 @@ impl Mp4File {
                 }
                 shift
             };
-            for k in p.frames.clone() {
-                let f = &index.frames()[k];
-                frames.push(k);
+            for f in &p.frames {
+                sizes.push(f.size);
                 durations.push(f.duration);
                 ctts.push(f.composition_offset);
                 sync.push(f.sync);
+                samples.push(f.sample.clone());
             }
-            let last = p.frames.end - 1;
-            dts_end =
-                index.decode_time(last) + MediaTime::from(index.frames()[last].duration) + shift;
+            dts_end = p.dts_end + shift;
             shown_end = p.actual.end + shift;
         }
         if durations.contains(&0) {
@@ -823,7 +984,7 @@ impl Mp4File {
                 "video frame without duration after a join".into(),
             ));
         }
-        let media_time = parts[0].actual.start + first_shift;
+        let media_time = pieces[0].actual.start + first_shift;
         let shown = (shown_end - media_time).max(0);
         let rate = self.rate;
         let timescale = index.info().timescale;
@@ -835,25 +996,19 @@ impl Mp4File {
         // (B-frame delay without an edit list, or a late video track); an
         // empty edit then delays the video as in the source. A picture
         // that would come earlier is the frame-exact start itself.
-        let first = plans
-            .iter()
-            .position(|p| p.video.as_ref().is_some_and(|v| !v.frames.is_empty()))
-            .unwrap_or(0);
-        let before: u64 = plans[..first]
-            .iter()
-            .map(|p| p.actual.end - p.actual.start)
-            .sum();
+        let before: u64 = audio[..first].iter().map(|a| a.end - a.start).sum();
         let picture = rescale(
-            parts[0].actual.start - self.video_offset(v),
+            pieces[0].actual.start - self.video_offset(v),
             timescale,
             rate,
             Rounding::Nearest,
         );
         let into_part = u64::try_from(picture)
             .unwrap_or(0)
-            .saturating_sub(plans[first].actual.start);
+            .saturating_sub(audio[first].start);
         let empty_edit = before + into_part;
         let all_sync = sync.iter().all(|&s| s);
+        let all_zero = ctts.iter().all(|&c| c == 0);
         let trak = mux::TrakOut {
             id: 2,
             handler: mux::Handler::Video {
@@ -862,10 +1017,11 @@ impl Mp4File {
             },
             timescale,
             language: v.language(),
-            stsd: v.stsd().to_vec(),
-            sizes: frames.iter().map(|&k| index.frames()[k].byte_len).collect(),
+            stsd,
+            sizes,
             durations,
-            ctts,
+            // Copied frames keep theirs; an all-zero table is left out.
+            ctts: if all_zero { Vec::new() } else { ctts },
             sync: (!all_sync).then_some(sync),
             roll: None,
             empty_edit,
@@ -873,7 +1029,7 @@ impl Mp4File {
             edit_duration,
             pcm_frame_bytes: None,
         };
-        Ok(Some((trak, frames)))
+        Ok((trak, samples))
     }
 
     /// The samples of an uncompressed cut: kept packets verbatim, and of
@@ -994,7 +1150,7 @@ impl Mp4File {
         r: &mut R,
         samples: &[OutSample],
         (media_time, discard): (u64, u64),
-        video: Option<(mux::TrakOut, &[usize])>,
+        video: Option<(mux::TrakOut, &[VideoSample])>,
         tags: &Tags,
         w: &mut W,
     ) -> Result<()>
@@ -1056,7 +1212,7 @@ impl Mp4File {
             media_duration
         );
         let mut tracks = vec![audio];
-        let mut video_frames: &[usize] = &[];
+        let mut video_frames: &[VideoSample] = &[];
         if let Some((trak, frames)) = video {
             tracks.push(trak);
             video_frames = frames;
@@ -1116,10 +1272,17 @@ impl Mp4File {
                         OutSample::Source(i) => w.write_all(&read_raw(r, &self.raw[*i])?)?,
                         OutSample::Rewritten { data, .. } => w.write_all(data)?,
                     }
-                } else if let Some(f) = frames.and_then(|f| f.get(video_frames[i])) {
-                    let mut buf = vec![0u8; f.byte_len as usize];
-                    read_exact_at(r, f.byte_offset, &mut buf)?;
-                    w.write_all(&buf)?;
+                } else {
+                    match &video_frames[i] {
+                        VideoSample::Source(k) => {
+                            if let Some(f) = frames.and_then(|f| f.get(*k)) {
+                                let mut buf = vec![0u8; f.byte_len as usize];
+                                read_exact_at(r, f.byte_offset, &mut buf)?;
+                                w.write_all(&buf)?;
+                            }
+                        }
+                        VideoSample::Data(data) => w.write_all(data)?,
+                    }
                 }
             }
         }
@@ -1182,6 +1345,119 @@ impl Mp4File {
 }
 
 /// A sample of an output file.
+/// A sample of the output's video track.
+#[derive(Debug, Clone)]
+enum VideoSample {
+    /// The source frame with this decode index, copied.
+    Source(usize),
+    /// A re-encoded frame.
+    Data(Vec<u8>),
+}
+
+/// One frame of a [`Piece`].
+#[derive(Debug, Clone)]
+struct PieceFrame {
+    sample: VideoSample,
+    size: u32,
+    duration: u32,
+    composition_offset: i32,
+    sync: bool,
+}
+
+/// A run of output video frames that is shown without a break in the
+/// source's time: a copied [`VideoCutPlan`] or a re-encoded span.
+#[derive(Debug, Clone)]
+struct Piece {
+    frames: Vec<PieceFrame>,
+    /// Source decode time of the first frame.
+    first_dts: MediaTime,
+    /// Source decode time after the last frame.
+    dts_end: MediaTime,
+    /// The source span shown.
+    actual: Range<MediaTime>,
+}
+
+impl Piece {
+    /// The frames of a lossless video cut, verbatim.
+    fn copied(index: &VideoIndex, p: &VideoCutPlan) -> Result<Piece> {
+        let n = index.frames().len();
+        if p.frames.is_empty() || p.frames.end > n || !index.frames()[p.frames.start].sync {
+            return Err(ContainerError::InvalidPlan(format!(
+                "video frames {:?} do not start at a keyframe inside the track ({n} frames)",
+                p.frames
+            )));
+        }
+        let last = p.frames.end - 1;
+        Ok(Piece {
+            frames: p
+                .frames
+                .clone()
+                .map(|k| {
+                    let f = &index.frames()[k];
+                    PieceFrame {
+                        sample: VideoSample::Source(k),
+                        size: f.byte_len,
+                        duration: f.duration,
+                        composition_offset: f.composition_offset,
+                        sync: f.sync,
+                    }
+                })
+                .collect(),
+            first_dts: index.decode_time(p.frames.start),
+            dts_end: index.decode_time(last) + MediaTime::from(index.frames()[last].duration),
+            actual: p.actual.clone(),
+        })
+    }
+
+    /// The re-encoded pictures of `span`: one frame per source picture,
+    /// shown as long as the source shows it, in display order.
+    ///
+    /// The encoder does not reorder, but the copied frames around may: a
+    /// source with B-frames decodes each picture some ticks before showing
+    /// it. The new frames get the same lead (the composition offset of the
+    /// keyframe the span is decoded from), so decode times run on evenly
+    /// across the joins and no picture has to wait for the next piece.
+    fn encoded(index: &VideoIndex, span: &ReencodeSpan, enc: &EncodedSpan) -> Result<Piece> {
+        let lead = index
+            .frames()
+            .get(span.decode.start)
+            .map_or(0, |f| f.composition_offset.max(0));
+        let shown: Vec<MediaTime> = index
+            .display_order()
+            .iter()
+            .map(|&k| index.presentation_time(k))
+            .filter(|t| span.shown.contains(t))
+            .collect();
+        if shown.len() != enc.frames.len() || enc.frames.first().is_some_and(|f| !f.sync) {
+            return Err(ContainerError::InvalidPlan(format!(
+                "{} re-encoded frames for {} pictures, or not starting with a keyframe",
+                enc.frames.len(),
+                shown.len()
+            )));
+        }
+        let mut frames = Vec::with_capacity(shown.len());
+        for (k, (t, f)) in shown.iter().zip(&enc.frames).enumerate() {
+            let next = shown.get(k + 1).copied().unwrap_or(span.shown.end);
+            frames.push(PieceFrame {
+                sample: VideoSample::Data(f.data.clone()),
+                size: u32::try_from(f.data.len())
+                    .map_err(|_| ContainerError::TooLarge("re-encoded frame".into()))?,
+                duration: u32::try_from(next - t)
+                    .map_err(|_| ContainerError::InvalidPlan("frame duration".into()))?,
+                composition_offset: lead,
+                sync: f.sync,
+            });
+        }
+        let lead = MediaTime::from(lead);
+        Ok(Piece {
+            frames,
+            first_dts: span.shown.start - lead,
+            dts_end: span.shown.end - lead,
+            actual: span.shown.clone(),
+        })
+    }
+}
+
 enum OutSample {
     /// A raw packet of the source, copied verbatim.
     Source(usize),

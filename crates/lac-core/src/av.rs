@@ -22,8 +22,9 @@
 use std::ops::Range;
 
 use crate::{
-    CutCapabilities, CutPlan, MediaTime, PacketIndex, PlanError, Rounding, SamplePos, VideoIndex,
-    plan_cut, plan_cuts, plan_video_cuts, rescale,
+    CutCapabilities, CutPlan, MediaTime, PacketIndex, PlanError, Rounding, SamplePos,
+    SmartVideoPlan, VideoCutPlan, VideoIndex, plan_cut, plan_cuts, plan_smart_video_cuts,
+    plan_video_cuts, rescale,
 };
 
 /// Plans the joined output of `ranges` (audio sample positions, sorted and
@@ -54,6 +55,91 @@ pub fn plan_av_cuts(
     ranges: &[Range<SamplePos>],
     trim_file_ends: bool,
 ) -> Result<Vec<CutPlan>, PlanError> {
+    let planned = plan_av_with(
+        audio,
+        caps,
+        video,
+        video_offset,
+        ranges,
+        |r| plan_video_cuts(video, r, trim_file_ends),
+        |v: &VideoCutPlan| (!v.frames.is_empty()).then(|| v.actual.clone()),
+        trim_file_ends,
+    )?;
+    Ok(planned
+        .into_iter()
+        .map(|(mut p, v)| {
+            p.video = v;
+            p
+        })
+        .collect())
+}
+
+/// One kept part of a smart cut of a file with audio and video
+/// ([`plan_av_smart_cuts`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmartCutPlan {
+    /// The audio of the part, cut as in [`plan_av_cuts`] (its `video` is
+    /// `None`).
+    pub audio: CutPlan,
+    /// The video of the part: copied GOPs plus re-encoded pictures where
+    /// the part starts or ends between keyframes.
+    pub video: SmartVideoPlan,
+}
+
+/// Like [`plan_av_cuts`], but plans the video as a smart cut
+/// ([`crate::plan_smart_video_cut`]): instead of moving each join to a keyframe,
+/// the pictures between a join and the nearest keyframe are re-encoded, so
+/// the picture is cut where asked (to the frame) and the sound follows it
+/// as closely as its packets allow, still copied verbatim.
+///
+/// Parts whose frames would overlap (a deleted gap shorter than a frame)
+/// are merged, so there may be fewer plans than ranges.
+pub fn plan_av_smart_cuts(
+    audio: &PacketIndex,
+    caps: CutCapabilities,
+    video: &VideoIndex,
+    video_offset: MediaTime,
+    ranges: &[Range<SamplePos>],
+    trim_file_ends: bool,
+) -> Result<Vec<SmartCutPlan>, PlanError> {
+    let planned = plan_av_with(
+        audio,
+        caps,
+        video,
+        video_offset,
+        ranges,
+        |r| plan_smart_video_cuts(video, r, trim_file_ends),
+        |v: &SmartVideoPlan| (!v.segments.is_empty()).then(|| v.actual.clone()),
+        trim_file_ends,
+    )?;
+    Ok(planned
+        .into_iter()
+        .map(|(audio, v)| SmartCutPlan {
+            audio,
+            video: v.unwrap_or(SmartVideoPlan {
+                segments: Vec::new(),
+                actual: 0..0,
+            }),
+        })
+        .collect())
+}
+
+/// The planning shared by [`plan_av_cuts`] and [`plan_av_smart_cuts`]:
+/// `plan_video` plans the video parts of the given ranges (video ticks),
+/// `shown` gives the span a planned part shows, `None` for a part without
+/// frames. Returns the audio plans (without video) and, unless the file
+/// is planned as audio only, the video part of each.
+#[allow(clippy::too_many_arguments)]
+fn plan_av_with<V>(
+    audio: &PacketIndex,
+    caps: CutCapabilities,
+    video: &VideoIndex,
+    video_offset: MediaTime,
+    ranges: &[Range<SamplePos>],
+    plan_video: impl Fn(&[Range<MediaTime>]) -> Result<Vec<V>, crate::VideoPlanError>,
+    shown_by: impl Fn(&V) -> Option<Range<MediaTime>>,
+    trim_file_ends: bool,
+) -> Result<Vec<(CutPlan, Option<V>)>, PlanError> {
     let rate = audio.info().sample_rate;
     let scale = video.info().timescale;
     let total = audio.total_samples();
@@ -69,7 +155,10 @@ pub fn plan_av_cuts(
     let mut ranges: Vec<Range<SamplePos>> =
         ranges.iter().filter(|r| !r.is_empty()).cloned().collect();
     if ranges.is_empty() || rate == 0 {
-        return plan_cuts(audio, caps, &ranges);
+        return Ok(plan_cuts(audio, caps, &ranges)?
+            .into_iter()
+            .map(|p| (p, None))
+            .collect());
     }
     let shown = video.display_range();
     let to_video = |s: SamplePos, r: Rounding| {
@@ -99,12 +188,14 @@ pub fn plan_av_cuts(
             .iter()
             .map(|r| to_video(r.start, Rounding::Down)..to_video(r.end, Rounding::Up))
             .collect();
-        let vplans = plan_video_cuts(video, &vranges, trim_file_ends)?;
-        let overlap = (1..vplans.len()).find(|&i| {
-            !vplans[i].frames.is_empty()
-                && !vplans[i - 1].frames.is_empty()
-                && vplans[i].actual.start < vplans[i - 1].actual.end
-        });
+        let vplans = plan_video(&vranges)?;
+        let overlap =
+            (1..vplans.len()).find(
+                |&i| match (shown_by(&vplans[i]), shown_by(&vplans[i - 1])) {
+                    (Some(a), Some(b)) => a.start < b.end,
+                    _ => false,
+                },
+            );
         match overlap {
             Some(i) => {
                 ranges[i - 1].end = ranges[i].end;
@@ -118,11 +209,11 @@ pub fn plan_av_cuts(
         // the last; never later or earlier than asked where the picture
         // does not reach that far (sound before the first picture).
         let last = ranges.len() - 1;
-        if let Some(v) = vplans.first().filter(|v| !v.frames.is_empty()) {
-            ranges[0].start = ranges[0].start.min(to_audio(v.actual.start));
+        if let Some(v) = vplans.first().and_then(&shown_by) {
+            ranges[0].start = ranges[0].start.min(to_audio(v.start));
         }
-        if let Some(v) = vplans.last().filter(|v| !v.frames.is_empty()) {
-            ranges[last].end = ranges[last].end.max(to_audio(v.actual.end));
+        if let Some(v) = vplans.last().and_then(&shown_by) {
+            ranges[last].end = ranges[last].end.max(to_audio(v.end));
         }
     }
 
@@ -158,13 +249,15 @@ pub fn plan_av_cuts(
     let mut video_ticks: MediaTime = 0;
     let mut video_started = false;
     for (i, (r, v)) in ranges.iter().zip(&vplans).enumerate() {
+        // The span this part's picture shows, `None` without frames.
+        let v = shown_by(v);
         // Where the sound of the first part with pictures starts: as asked
         // in the file's first part, else on a packet boundary like every
         // inner cut. The picture's lead is measured from there, not from
         // the asked-for start, which the packet boundary may be up to half
         // a packet away from (issue #194).
         let mut first_video_start = None;
-        if !video_started && !v.frames.is_empty() {
+        if let (false, Some(v)) = (video_started, &v) {
             video_started = true;
             let start = if i == 0 { r.start } else { snap(r.start) };
             first_video_start = Some(start);
@@ -187,14 +280,14 @@ pub fn plan_av_cuts(
                 scale,
                 Rounding::Nearest,
             );
-            let lead = v.actual.start - at;
+            let lead = v.start - at;
             video_ticks = so_far.saturating_add(if trim_file_ends { lead.max(0) } else { lead });
         }
         // Output positions of the video in audio samples, signed: the
         // video may begin before the sound (see above).
         let out = |t: MediaTime| rescale(t, scale, rate, Rounding::Nearest);
         let video_out_before = out(video_ticks);
-        let video_len = v.actual.end - v.actual.start;
+        let video_len = v.as_ref().map_or(0, |v| v.end - v.start);
         video_ticks = video_ticks.saturating_add(video_len);
         let video_out_after = out(video_ticks);
         let total_t = MediaTime::try_from(total).unwrap_or(MediaTime::MAX);
@@ -202,16 +295,16 @@ pub fn plan_av_cuts(
         let clamp = |s: MediaTime| SamplePos::try_from(s.clamp(0, total_t)).unwrap_or(0);
         let start = if let Some(start) = first_video_start {
             start
-        } else if i == 0 || v.frames.is_empty() {
-            r.start
-        } else {
+        } else if let (false, Some(v)) = (i == 0, &v) {
             // Sound in sync with the picture where this part's picture
             // starts: source position of the picture plus how far the
             // audio output is ahead of the video output.
-            let pic = MediaTime::try_from(to_audio(v.actual.start)).unwrap_or(0);
+            let pic = MediaTime::try_from(to_audio(v.start)).unwrap_or(0);
             snap(clamp(pic + audio_out_t - video_out_before))
+        } else {
+            r.start
         };
-        let end = if i == last || v.frames.is_empty() {
+        let end = if i == last || v.is_none() {
             r.end
         } else {
             // Both outputs end this part at (nearly) the same position.
@@ -238,11 +331,12 @@ pub fn plan_av_cuts(
         audio_ranges.push(start..end);
     }
 
-    let mut plans = plan_cuts(audio, caps, &audio_ranges)?;
-    for (p, v) in plans.iter_mut().zip(vplans) {
-        p.video = Some(v);
-    }
-    Ok(plans)
+    let plans = plan_cuts(audio, caps, &audio_ranges)?;
+    Ok(plans
+        .into_iter()
+        .zip(vplans)
+        .map(|(p, v)| (p, Some(v)))
+        .collect())
 }
 
 #[cfg(test)]

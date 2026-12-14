@@ -133,6 +133,9 @@ const ID_NEXT_FRAME: Id = ID_HIGHEST + 42;
 const ID_PREVIOUS_FRAME: Id = ID_HIGHEST + 43;
 /// File > Export audio only: the sound of a video, without its pictures.
 const ID_EXPORT_AUDIO: Id = ID_HIGHEST + 44;
+/// File > Exact video joins: re-encode the pictures between each join of
+/// a video and the next keyframe (issue #215).
+const ID_EXACT_JOINS: Id = ID_HIGHEST + 45;
 /// Edit > Copy tags and Paste tags: wxWidgets' standard ids `wxID_COPY`
 /// (5032) and `wxID_PASTE` (5033), which wxdragon does not name. With
 /// them a text control that is being typed into (a cell of the track
@@ -1654,6 +1657,15 @@ fn menu_bar(options: Options) -> MenuBar {
         &tr_menu("Open &recent"),
         &tr("Open one of the recently opened files"),
     );
+    // Right after Export audio only (position 7 now that Open recent is
+    // in): an option of the exports above it, so a check item there.
+    file.insert(
+        8,
+        ID_EXACT_JOINS,
+        &tr_menu("E&xact video joins"),
+        &tr("Re-encode the pictures between each join of a video and the next keyframe, so the video continues exactly where asked; the rest and all of the sound are copied"),
+        ItemKind::Check,
+    );
     let edit = Menu::builder()
         .append_item(
             ID_UNDO,
@@ -1856,6 +1868,7 @@ fn menu_bar(options: Options) -> MenuBar {
     bar.check_item(ID_SCRUB_SELECTING, options.scrub_while_selecting);
     bar.check_item(ID_CONTROL_SURFACE, options.control_surface);
     bar.check_item(ID_RULER, options.ruler);
+    bar.check_item(ID_EXACT_JOINS, options.exact_video_joins);
     bar
 }
 
@@ -2024,6 +2037,12 @@ fn command(f: &Frame, panel: &Panel, state: &Rc<RefCell<State>>, id: Id, checked
         let on = checked.unwrap_or(!st.options.ruler);
         st.options.ruler = on;
         st.options.save();
+    } else if id == ID_EXACT_JOINS {
+        let mut st = state.borrow_mut();
+        let on = checked.unwrap_or(!st.options.exact_video_joins);
+        st.options.exact_video_joins = on;
+        st.options.save();
+        return;
     } else if id == ID_SETTINGS {
         open_settings(&f, panel, state);
         return;
@@ -2702,15 +2721,24 @@ fn dir_of(p: &Path) -> String {
 
 /// Starts writing `tasks` from `source` in the background and says so;
 /// `skipped` are the numbers of tracks deleted entirely, `edits` what a
-/// successful export saves (see [`RunningExport::edits`]).
+/// successful export saves (see [`RunningExport::edits`]). Joins in a
+/// video are made as File > Exact video joins says.
 fn start_export(
     frame: &Frame,
     state: &Rc<RefCell<State>>,
     source: PathBuf,
-    tasks: Vec<lac_app::export_job::ExportTask>,
+    mut tasks: Vec<lac_app::export_job::ExportTask>,
     skipped: &[usize],
     edits: Option<Edits>,
 ) {
+    let joins = if state.borrow().options.exact_video_joins {
+        lac_app::VideoJoins::Reencode
+    } else {
+        lac_app::VideoJoins::Keyframes
+    };
+    for t in &mut tasks {
+        t.joins = joins;
+    }
     let mut msg = match tasks.as_slice() {
         [one] => trf(
             "exporting to {file}…",
@@ -4456,6 +4484,7 @@ mod tests {
             ID_EXPORT,
             ID_EXPORT_SELECTION,
             ID_EXPORT_AUDIO,
+            ID_EXACT_JOINS,
             ID_SAVE_PROJECT,
             ID_SAVE_PROJECT_AS,
             ID_MOVE_UP,

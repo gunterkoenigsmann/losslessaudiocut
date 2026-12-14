@@ -29,8 +29,11 @@ require a difference below one 16-bit LSB after the window (decided in
 issues #17 and #54).
 
 Never "fix" a failing equivalence test by loosening the comparison. A lossy
-codec is never re-encoded; FLAC/PCM boundary frames may be, because that is
-itself lossless.
+audio codec is never re-encoded; FLAC/PCM boundary frames may be, because
+that is itself lossless. The one re-encoding of lossy data is opt-in and
+video only: *exact video joins* (smart cut, issue #215) re-encode the
+pictures between a join and the next keyframe, never the sound
+(`lac_core::plan_smart_video_cut`, `lac_decode::Reencoder`).
 
 ## Workflow
 
@@ -75,7 +78,8 @@ lac-gui, lac-cli, lac-python  ->  lac-app  ->  lac-analysis, lac-peaks, lac-play
   zoom, snapping, undo) lives in view models in `lac-app` so it is testable
   without a display.
 - Only `lac-decode` may depend on FFmpeg (`ffmpeg-next`), and only on its
-  decoders (libavcodec). It is fed packets from our own demuxers, so the
+  decoders (libavcodec), plus libavcodec's libx264 encoder for the opt-in
+  exact video joins (`lac_decode::Reencoder`). It is fed packets from our own demuxers, so the
   packet index stays the single source of truth. The Python wheels bundle
   a minimal static FFmpeg instead of the system's (`docs/python.md`).
 - Container parsing and writing, cut planning and tag writing are our own

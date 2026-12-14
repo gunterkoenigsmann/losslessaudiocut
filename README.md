@@ -134,7 +134,8 @@ In a video the part after a join starts at the keyframe at or before
 the end of the deletion (so up to one keyframe interval of the break
 stays), and the sound is cut at the audio packet boundary nearest to the
 picture, so picture and sound stay within
-half a packet of each other however many joins a file has. The command
+half a packet of each other however many joins a file has (*File >
+Exact video joins* avoids the leftover, see below). The command
 line does the same with one `lac cut` per file and `--delete` (or
 several `--keep`) ranges.
 
@@ -236,6 +237,15 @@ without re-encoding and with joins as exact as for an audio file; export
 twice for a video and an audio-only version. On the command line,
 `lac cut video.mp4 -o short.mp4 --delete 0:10..0:20 --audio-output
 short.m4a` writes both in one go, `--audio-only` just the sound.
+
+*File > Exact video joins* (`lac cut --exact-joins`) makes joins in a
+video exact to the frame instead: the pictures between a join and the
+next keyframe (at most one keyframe interval, usually about a second) are
+decoded and encoded anew, and only they; the rest of the picture and all
+of the sound are still copied, so the sound stays bit for bit the
+source's. This works for H.264 video in MP4, MOV and 3GP (most phones)
+and needs FFmpeg with libx264; other videos are cut at keyframes as
+before, and the export says why.
 
 A right click (or the menu key) opens a menu for the place clicked. In the
 selection it offers to make the selection a new track, to fit the track

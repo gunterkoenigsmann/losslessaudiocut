@@ -755,7 +755,8 @@ AAC or Opus audio, a keyframe about every second; older phones MPEG-4 with
 AMR in 3GP; cameras and screen recorders MOV with uncompressed sound;
 browsers WebM with VP8 or VP9 and Opus, OBS Matroska). The design proposal is the
 Claude doc "Lossless cutting of phone videos"; Gunter decided on 2026-11-10:
-**keyframes plus edit list, never re-encoding** (no "smart cut").
+**keyframes plus edit list, never re-encoding** (no "smart cut"), and on
+2026-12-14 an opt-in smart cut for exact joins (see "Exact joins" below).
 
 - In video the independent unit is not a packet but a **keyframe**. A kept
   part starts at a keyframe and copies a contiguous run of frames *in decode
@@ -836,6 +837,46 @@ opens a cluster and becomes a cue point, as WebM players expect.
 `tests/mkv_video.rs` checks the exports like the MP4 ones (verbatim
 frames, ffmpeg's decoded pictures, sound and picture starting and ending
 together).
+
+Exact joins *(implemented for H.264 in MP4, QuickTime and 3GPP; opt-in,
+issue #215)*: a lossless join keeps up to one GOP of the deleted part
+(picture and sound, in sync), because the part after it must start at a
+keyframe. Re-encoding the sound there would not help, the pictures decide
+it. On request (*File > Exact video joins*, `lac cut --exact-joins`,
+`lac_app::VideoJoins::Reencode`) Gunter decided on 2026-12-14 to re-encode
+those pictures instead, a *smart cut*. This revises the "never
+re-encoding" of 2026-11-10 for this option only; lossless joins stay the
+default and the sound is never re-encoded.
+
+- `lac_core::plan_smart_video_cut` splits each kept part into a re-encoded
+  head (from the wanted start to the next clean keyframe), copied whole
+  GOPs, and a re-encoded tail (from the last place where the copied frames
+  stop exactly, a clean keyframe or any frame without B-frames, to the
+  wanted end). Starts and ends that an edit list can trim (the file's) are
+  copied and trimmed as before. A part with no GOP to copy is re-encoded
+  whole (at most two GOPs). Ends are widened to whole frames only.
+- `lac_core::plan_av_smart_cuts` plans the sound around it with the same
+  sync logic as `plan_av_cuts` (shared code), so picture and sound stay
+  within half an audio packet at every join; the sound is copied verbatim.
+- `lac_decode::Reencoder` decodes each span with libavcodec (from the clean
+  keyframe before it) and encodes the pictures with libx264 (CRF 15,
+  preset slow, no B-frames, one IDR frame, same size, pixel format,
+  colour description and aspect ratio). Its parameter sets get ids the
+  source does not use (`sps-id`), so `lac_container::avc` adds them to the
+  sample entry's `avcC` next to the source's: one track, one sample
+  description, which every H.264 decoder handles (slices name their PPS).
+  Each new frame is shown as long as the picture it replaces and gets the
+  composition offset of the source's keyframe, so decode times run on
+  evenly into copied B-frame GOPs.
+- `Mp4File::write_smart_cut` lays out copied and re-encoded pieces with
+  the join logic of lossless cuts. Formats that cannot take re-encoded
+  pictures yet (`Container::plan_smart` returns `None`: HEVC, AV1, VP9,
+  MPEG-4, Matroska) or an FFmpeg without libx264 (the Python wheels) fall
+  back to keyframe joins, and the export's notes say why.
+- `lac-app/tests/smart_cut.rs` checks the exports with ffmpeg: no decoder
+  message, exactly the asked-for pictures, copied ones bit-exact,
+  re-encoded ones at 40 dB PSNR or more, the sound bit-exact outside the
+  AAC window after each join, and picture and sound ending together.
 
 Audio-only exports *(implemented)*: the sound of a video can be exported
 alone, for a video and an audio-only version of one cut (File > Export

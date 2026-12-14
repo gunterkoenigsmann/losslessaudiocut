@@ -27,6 +27,9 @@ pub enum FfmpegError {
     /// This FFmpeg build has no decoder for the codec.
     #[error("FFmpeg has no decoder for it")]
     NoDecoder,
+    /// This FFmpeg build lacks the encoder of this name.
+    #[error("FFmpeg has no {0} encoder")]
+    NoEncoder(&'static str),
     /// The decoder produces samples in a format this crate cannot convert.
     #[error("unsupported sample format {0:?}")]
     SampleFormat(Sample),
@@ -286,6 +289,98 @@ impl VideoDecoder {
     pub(crate) fn next_frame(&mut self) -> Option<Result<Frame, FfmpegError>> {
         self.inner.receive_frame(&mut self.frame).ok()?;
         Some(copy_frame(&self.frame))
+    }
+
+    /// The next decoded picture as FFmpeg's frame (for re-encoding), or
+    /// `None` when the decoder needs more input.
+    pub(crate) fn next_raw(&mut self) -> Option<ff::frame::Video> {
+        let mut frame = ff::frame::Video::empty();
+        self.inner.receive_frame(&mut frame).ok()?;
+        Some(frame)
+    }
+}
+
+/// An opened libx264 encoder for one re-encoded span of a smart cut (see
+/// [`crate::reencode`]).
+pub(crate) struct H264Encoder {
+    inner: ff::encoder::Video,
+}
+
+impl H264Encoder {
+    /// Opens libx264 for pictures like `first` (size, pixel format, colour
+    /// description, aspect ratio), with times in ticks of `timescale` and a
+    /// nominal frame duration of `frame_ticks`. Its parameter sets get the
+    /// id `id`; it makes no B-frames and only one IDR frame, the first.
+    pub(crate) fn new(
+        first: &ff::frame::Video,
+        timescale: u32,
+        frame_ticks: u32,
+        id: u32,
+    ) -> Result<Self, FfmpegError> {
+        let codec = ff::encoder::find_by_name(super::reencode::ENCODER_NAME)
+            .ok_or(FfmpegError::NoEncoder(super::reencode::ENCODER_NAME))?;
+        let mut enc = ff::codec::Context::new_with_codec(codec)
+            .encoder()
+            .video()?;
+        let ts = i32::try_from(timescale).unwrap_or(i32::MAX).max(1);
+        enc.set_width(first.width());
+        enc.set_height(first.height());
+        enc.set_format(first.format());
+        enc.set_time_base(ff::Rational::new(1, ts));
+        enc.set_frame_rate(Some(ff::Rational::new(
+            ts,
+            i32::try_from(frame_ticks).unwrap_or(1).max(1),
+        )));
+        enc.set_max_b_frames(0);
+        enc.set_colorspace(first.color_space());
+        enc.set_color_range(first.color_range());
+        enc.set_color_primaries(first.color_primaries());
+        enc.set_color_transfer_characteristic(first.color_transfer_characteristic());
+        let sar = first.aspect_ratio();
+        if sar.numerator() > 0 && sar.denominator() > 0 {
+            enc.set_aspect_ratio(sar);
+        }
+        let mut options = ff::Dictionary::new();
+        options.set("preset", "slow");
+        options.set("crf", super::reencode::CRF);
+        // sps-id: x264 numbers both its SPS and its PPS with it. No
+        // B-frames (frames stay in display order), one IDR frame at the
+        // start (keyint), and no scene-cut keyframes either.
+        options.set(
+            "x264-params",
+            &format!("sps-id={id}:bframes=0:keyint=infinite:scenecut=0:open-gop=0"),
+        );
+        let inner = enc.open_with(options)?;
+        Ok(Self { inner })
+    }
+
+    /// Encodes `frame` as shown at `pts`.
+    pub(crate) fn send(
+        &mut self,
+        mut frame: ff::frame::Video,
+        pts: MediaTime,
+    ) -> Result<(), FfmpegError> {
+        // The decoder's picture type would force the encoder's frame types.
+        frame.set_kind(ff::picture::Type::None);
+        frame.set_pts(Some(pts));
+        self.inner.send_frame(&frame)?;
+        Ok(())
+    }
+
+    /// Signals the end of the pictures.
+    pub(crate) fn finish(&mut self) -> Result<(), FfmpegError> {
+        self.inner.send_eof()?;
+        Ok(())
+    }
+
+    /// The packets ready so far (Annex B data, keyframe flag).
+    pub(crate) fn receive(&mut self) -> Vec<(Vec<u8>, bool)> {
+        let mut out = Vec::new();
+        let mut packet = ff::Packet::empty();
+        while self.inner.receive_packet(&mut packet).is_ok() {
+            out.push((packet.data().unwrap_or(&[]).to_vec(), packet.is_key()));
+        }
+        out
     }
 }
 

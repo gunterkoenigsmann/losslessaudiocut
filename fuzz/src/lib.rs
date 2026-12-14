@@ -56,4 +56,23 @@ pub fn exercise(c: &dyn Container, data: &[u8]) {
         let mut out = Cursor::new(Vec::new());
         let _ = c.write_cut(&mut r, &plans, Some(c.tags()), &mut out);
     }
+
+    // A smart cut with a join in the middle (parses the H.264
+    // configuration and splices made-up pictures into the video track).
+    let join = [0..len / 3, len - len / 3..len];
+    if let Ok(Some(plans)) = c.plan_smart(&join) {
+        let encoded: Vec<lac_core::EncodedSpan> = plans
+            .iter()
+            .flat_map(|p| p.video.reencoded())
+            .map(|_| lac_core::EncodedSpan {
+                frames: vec![lac_core::EncodedFrame {
+                    data: vec![0, 0, 0, 1, 0x65],
+                    sync: true,
+                }],
+                parameter_sets: vec![vec![0x67, 0x64, 0, 0x0a, 0x30], vec![0x68, 0x30]],
+            })
+            .collect();
+        let mut out = Cursor::new(Vec::new());
+        let _ = c.write_smart_cut(&mut r, &plans, &encoded, None, &mut out);
+    }
 }

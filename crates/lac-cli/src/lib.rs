@@ -22,7 +22,9 @@ use clap::{CommandFactory, Parser, Subcommand, ValueHint};
 use clap_complete::Shell;
 use lac_analysis::{DetectParams, RegionKind, SplitReason};
 use lac_app::launch::GuiArgs;
-use lac_app::{CutRequest, Source, Streams, TagEdits, TimeRange, format_samples};
+use lac_app::{
+    CutRequest, ExportOptions, Source, Streams, TagEdits, TimeRange, VideoJoins, format_samples,
+};
 use lac_core::{SamplePos, TagField};
 
 #[derive(Parser)]
@@ -86,6 +88,15 @@ enum Command {
         /// `--audio-only`): a video and an audio-only version in one go.
         #[arg(long, value_name = "FILE", value_hint = ValueHint::FilePath)]
         audio_output: Option<PathBuf>,
+        /// Make joins in a video frame-exact: re-encode the pictures
+        /// between each join and the next keyframe (at most one keyframe
+        /// interval per join) and copy the rest. Without it, the part
+        /// after a join starts at the keyframe before the wanted start.
+        /// The sound is never re-encoded. Only for H.264 video in MP4,
+        /// QuickTime or 3GPP, and needs FFmpeg with libx264; other files
+        /// are cut at keyframes as usual.
+        #[arg(long)]
+        exact_joins: bool,
     },
     /// Suggest pauses to delete and track starts.
     ///
@@ -191,6 +202,7 @@ fn execute(command: Command) -> Result<()> {
             tag,
             audio_only,
             audio_output,
+            exact_joins,
         } => {
             if audio_output.as_ref() == Some(&output) {
                 anyhow::bail!("--audio-output must name another file than --output");
@@ -205,7 +217,12 @@ fn execute(command: Command) -> Result<()> {
                 },
             )];
             outputs.extend(audio_output.map(|a| (a, Streams::AudioOnly)));
-            cut(&input, &outputs, &delete, &keep, &tag)
+            let joins = if exact_joins {
+                VideoJoins::Reencode
+            } else {
+                VideoJoins::Keyframes
+            };
+            cut(&input, &outputs, &delete, &keep, &tag, joins)
         }
         Command::Detect {
             file,
@@ -371,6 +388,7 @@ fn cut(
     delete: &[TimeRange],
     keep: &[TimeRange],
     tag: &[(TagField, String)],
+    joins: VideoJoins,
 ) -> Result<()> {
     let mut src = Source::open(input)?;
     let rate = src.info().sample_rate;
@@ -396,7 +414,12 @@ fn cut(
                 input.display()
             );
         }
-        let kept = src.export_streams(&request, tags.as_ref(), output, *streams)?;
+        let options = ExportOptions {
+            streams: *streams,
+            joins,
+        };
+        let exported = src.export_with(&request, tags.as_ref(), output, options)?;
+        let kept = exported.kept;
 
         // Exactness report: what was asked for and what the file contains.
         let mut out_len: SamplePos = 0;
@@ -423,6 +446,9 @@ fn cut(
             output.display(),
             format_samples(out_len, rate)
         );
+        for n in &exported.notes {
+            println!("note: {n}");
+        }
     }
     for n in src.cut_notes() {
         println!("note: {n}");

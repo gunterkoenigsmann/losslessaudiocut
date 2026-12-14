@@ -28,7 +28,7 @@ use lac_core::{SamplePos, TagField};
 
 use crate::editor::{Editor, Track, describe_export};
 use crate::i18n::trf;
-use crate::{CutRequest, KeptRange, Source, Streams, TagEdits};
+use crate::{CutRequest, ExportOptions, KeptRange, Source, Streams, TagEdits, VideoJoins};
 
 /// What an export produced: per kept range what it became, or a message
 /// for the user.
@@ -47,6 +47,9 @@ pub struct ExportTask {
     pub tags: Option<TagEdits>,
     /// Which tracks it gets: everything, or only the sound of a video.
     pub streams: Streams,
+    /// How the kept parts of a video are joined: at keyframes (lossless)
+    /// or frame-exact with re-encoded pictures around each join.
+    pub joins: VideoJoins,
 }
 
 impl ExportTask {
@@ -153,6 +156,7 @@ pub fn single_task(editor: &Editor, output: impl Into<PathBuf>) -> ExportTask {
         output: output.into(),
         tags,
         streams: Streams::All,
+        joins: VideoJoins::Keyframes,
     }
 }
 
@@ -223,6 +227,7 @@ pub fn selection_task(
         output: output.into(),
         tags,
         streams: Streams::All,
+        joins: VideoJoins::Keyframes,
     })
 }
 
@@ -275,6 +280,7 @@ pub fn track_tasks(editor: &Editor, source: &Path, dir: &Path) -> (Vec<ExportTas
             request: CutRequest::Keep(t.kept),
             tags: Some(tags),
             streams: Streams::All,
+            joins: VideoJoins::Keyframes,
         });
     }
     (tasks, skipped)
@@ -352,6 +358,7 @@ impl ExportJob {
                 output: output.into(),
                 tags: None,
                 streams: Streams::All,
+                joins: VideoJoins::Keyframes,
             }],
         )
     }
@@ -372,16 +379,24 @@ impl ExportJob {
                             .into_iter()
                             .map(|t| {
                                 let tags = t.tags.as_ref().map(|e| e.apply_to(s.tags()));
+                                let options = ExportOptions {
+                                    streams: t.streams,
+                                    joins: t.joins,
+                                };
                                 let result = s
-                                    .export_streams(&t.request, tags.as_ref(), &t.output, t.streams)
+                                    .export_with(&t.request, tags.as_ref(), &t.output, options)
                                     .map_err(|e| e.to_string());
+                                let notes = match &result {
+                                    Ok(done) => {
+                                        let mut all = done.notes.clone();
+                                        all.extend(notes.iter().cloned());
+                                        all
+                                    }
+                                    Err(_) => Vec::new(),
+                                };
                                 ExportOutcome {
-                                    notes: if result.is_ok() {
-                                        notes.clone()
-                                    } else {
-                                        Vec::new()
-                                    },
-                                    result,
+                                    notes,
+                                    result: result.map(|done| done.kept),
                                     output: t.output,
                                 }
                             })
@@ -590,6 +605,7 @@ mod tests {
                 output: dir.join(format!("{i}.m4a")),
                 tags: None,
                 streams: Streams::All,
+                joins: VideoJoins::Keyframes,
             })
             .collect();
         let outcomes = ExportJob::start_all(&src, tasks).wait();
@@ -971,6 +987,7 @@ mod tests {
             output: dir.join("cut.mp4"),
             tags: None,
             streams: Streams::All,
+            joins: VideoJoins::Keyframes,
         };
         let audio = video.clone().audio_only();
         assert_eq!(audio.output, dir.join("cut.m4a"));
