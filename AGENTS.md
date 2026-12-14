@@ -121,7 +121,9 @@ without system libraries, with `rust-version` 1.88.
   manual. A toolbar button or control with a shortcut names the menu
   item's. No window catches keys itself (`on_key_down`, `on_char`,
   accelerator tables); `crates/lac-gui/src/hotkeys.rs` tests this and that
-  no two menu items share a shortcut.
+  no two menu items share a shortcut. While a cell of the track list is edited, shortcuts
+  that are text keys (Space, Del, Ctrl+C, …) are taken off the menu items
+  and given back afterwards (`lac_app::shortcuts`, issue #43).
 - **User-visible texts are translatable**: mark them with `tr`, `trf`,
   `tr_menu` or `n_` from `lac_app::i18n`. Don't edit `po/messages.pot` or
   add a test that `de.po` is complete; a weekly workflow

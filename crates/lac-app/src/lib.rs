@@ -52,6 +52,8 @@
 //!   screen.
 //! - [`tag_clipboard`]: copying and pasting tags between tracks of the
 //!   track list.
+//! - [`shortcuts`]: menu shortcuts a text field needs while the user
+//!   types in it.
 //! - [`video`]: the video preview: which picture belongs to an audio
 //!   position, frame stepping, and pictures decoded in the background.
 //!
@@ -86,6 +88,7 @@ pub mod ranges;
 pub mod recent_files;
 pub mod ruler;
 pub mod session;
+pub mod shortcuts;
 pub mod tag_clipboard;
 pub mod tag_edits;
 pub mod theme;

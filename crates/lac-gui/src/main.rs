@@ -93,6 +93,7 @@ use lac_app::perspective::Perspective;
 use lac_app::playback::End;
 use lac_app::project::Project;
 use lac_app::recent_files::RecentFiles;
+use lac_app::shortcuts;
 use lac_app::tag_clipboard::{PasteError, TagClip};
 use lac_app::theme::{ListPalette, Theme};
 use lac_app::thumbnails::{ThumbnailLoader, keyframe_marks, strip_layout, thumbnail_width};
@@ -472,6 +473,9 @@ struct State {
     /// What the entries of the last right-click menu do, by id
     /// `ID_CONTEXT_FIRST + index`.
     menu_actions: Vec<context_menu::Action>,
+    /// Menu items whose shortcut was taken off while a cell of the track
+    /// list is edited, with their full labels to put back (issue #43).
+    typing_labels: Vec<(Id, String)>,
 }
 
 /// A scrub: dragging with the right button plays short pieces of audio
@@ -2803,6 +2807,24 @@ fn bind_track_list(grid: &Grid, frame: &Frame, panel: &Panel, state: &Rc<RefCell
         let (state, f, panel) = (Rc::clone(state), *frame, *panel);
         grid.on_cell_left_dclick(move |e| show_track(e.get_row(), &f, &panel, &state));
     }
+    // While a cell editor is open, keys like Space, Del and Ctrl+C belong
+    // to it, not to the menus (issue #43).
+    {
+        let (state, f) = (Rc::clone(state), *frame);
+        grid.on_editor_shown(move |_| {
+            if let Ok(mut st) = state.try_borrow_mut() {
+                take_text_keys(&f, &mut st.typing_labels);
+            }
+        });
+    }
+    {
+        let (state, f) = (Rc::clone(state), *frame);
+        grid.on_editor_hidden(move |_| {
+            if let Ok(mut st) = state.try_borrow_mut() {
+                give_back_text_keys(&f, &mut st.typing_labels);
+            }
+        });
+    }
     // Right-clicking a row label or a cell: the track's menu (issue #90).
     {
         let (state, g) = (Rc::clone(state), *grid);
@@ -3495,6 +3517,44 @@ fn show_track_menu(grid: &Grid, state: &Rc<RefCell<State>>, row: i32) {
         // them from offering a merge nobody chose.
         if track_count(&state.borrow()) != Some(before) {
             grid.clear_selection();
+        }
+    }
+}
+
+/// Takes the shortcuts that a text field needs ([`shortcuts::while_typing`])
+/// off the menu items, remembering their labels in `taken`, so that the
+/// keys reach the track list's cell editor on every platform (issue #43).
+fn take_text_keys(frame: &Frame, taken: &mut Vec<(Id, String)>) {
+    let Some(bar) = frame.get_menu_bar() else {
+        return;
+    };
+    // A second call before the editor was hidden must not remember the
+    // shortened labels as the full ones.
+    give_back_text_keys(frame, taken);
+    // All commands of the menu bar have ids between these (see the
+    // `ID_*` constants, panes and recent files).
+    for id in ID_HIGHEST + 1..ID_CONTEXT_FIRST {
+        let Some(item) = bar.find_item(id) else {
+            continue;
+        };
+        let label = item.get_label();
+        if let Some(text) = shortcuts::while_typing(&label) {
+            item.set_label(text);
+            taken.push((id, label));
+        }
+    }
+}
+
+/// Puts back the labels, and with them the shortcuts, that
+/// [`take_text_keys`] took off.
+fn give_back_text_keys(frame: &Frame, taken: &mut Vec<(Id, String)>) {
+    let Some(bar) = frame.get_menu_bar() else {
+        taken.clear();
+        return;
+    };
+    for (id, label) in taken.drain(..) {
+        if let Some(item) = bar.find_item(id) {
+            item.set_label(&label);
         }
     }
 }
