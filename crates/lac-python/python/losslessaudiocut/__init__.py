@@ -1,11 +1,11 @@
 """Cut audio recordings without re-encoding them.
 
 What is kept decodes to exactly the same samples as the original: lossy
-formats (MP3, AAC, Opus, Vorbis, Speex, AMR, AC-3) are cut at their packet
+formats (MP3, AAC, Opus, Vorbis, Speex, AMR, AC-3, E-AC-3) are cut at their packet
 structure and never decoded and encoded again; FLAC and PCM may re-encode
 a boundary frame, which is lossless itself. The format is detected from the
 content: WAV, AIFF, FLAC, Ogg Vorbis/Opus/Speex, MP3, MP4/M4A/3GP/MOV (AAC,
-ALAC, Opus, AMR, PCM), AC-3 and Matroska/WebM (Opus).
+ALAC, Opus, AMR, PCM), AC-3, E-AC-3 and Matroska/WebM (Opus).
 
     import losslessaudiocut as lac
 

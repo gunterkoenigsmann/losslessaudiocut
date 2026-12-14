@@ -565,7 +565,7 @@ impl Container for mp4::Mp4File {
 
 impl Container for ac3::Ac3File {
     fn format_name(&self) -> &'static str {
-        "AC-3"
+        if self.is_eac3() { "E-AC-3" } else { "AC-3" }
     }
     fn details(&self) -> String {
         self.params().layout()
@@ -720,7 +720,7 @@ pub fn open(r: &mut dyn ReadSeek) -> Result<Box<dyn Container>> {
         return Ok(Box::new(mkv::MkvFile::open(r)?));
     }
     Err(ContainerError::Unsupported(
-        "unknown file format (supported: WAV, AIFF, FLAC, Ogg, MP3, Matroska/WebM, MP4/M4A, AAC, AC-3)"
+        "unknown file format (supported: WAV, AIFF, FLAC, Ogg, MP3, Matroska/WebM, MP4/M4A, AAC, AC-3, E-AC-3)"
             .into(),
     ))
 }

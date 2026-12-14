@@ -12,7 +12,7 @@ The wheels contain everything, including the FFmpeg decoders the analysis
 uses; nothing else needs to be installed.
 
 Supported: WAV, AIFF, FLAC, Ogg Vorbis/Opus/Speex, MP3, MP4/M4A/3GP/MOV
-(AAC, ALAC, Opus, AMR, PCM), AC-3 and Matroska/WebM (Opus). The format is
+(AAC, ALAC, Opus, AMR, PCM), AC-3, E-AC-3 and Matroska/WebM (Opus). The format is
 detected from the content, and the output has the format of the input.
 
 ## Command line
