@@ -191,15 +191,78 @@ fn assert_decodes_like_source(
     let _ = std::fs::remove_file(op);
 }
 
+/// Smallest distance, in dB, between the RMS level of the source and that
+/// of encoder padding played at a join (issue #11). LAME feeds silence
+/// after the signal, so the padding decodes to near-silence: measured 38 to
+/// 48 dB below the full-level fixtures, which end abruptly, the worst case
+/// for spreading signal into it.
+const PADDING_QUIET_DB: f64 = 30.0;
+
+/// Checks what the encoder delay and padding that a plan plays at a join
+/// (its `padding_before` and `padding_after`, see issue #11) sound like:
+///
+/// - Padding after a part is near-silence: its RMS is at least
+///   [`PADDING_QUIET_DB`] below the source's.
+/// - Encoder delay after a join starts with the join transient: the
+///   synthesis filter bank and the overlap of the foreign predecessor
+///   granule let the previous part fade out there (measured: about 17 ms
+///   at its level, then near-silence). So only its part beyond
+///   [`JOIN_WINDOW`] must be quiet, and nowhere may it be louder than the
+///   source's peak (no click).
+fn assert_padding_is_quiet(name: &str, src: &[u8], out: &[u8], plans: &[CutPlan]) {
+    let sp = temp_file(&format!("src-quiet-{name}"), src);
+    let op = temp_file(&format!("out-quiet-{name}"), out);
+    let (Some(s), Some(o)) = (ffmpeg(&sp), ffmpeg(&op)) else {
+        return;
+    };
+    let channels = usize::from(open(src).index().info().channels);
+    let samples = |b: &[u8]| -> Vec<f64> {
+        b.as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&x| f64::from(f32::from_le_bytes(x)))
+            .collect()
+    };
+    let rms = |x: &[f64]| (x.iter().map(|v| v * v).sum::<f64>() / x.len().max(1) as f64).sqrt();
+    let peak = |x: &[f64]| x.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    let (s, o) = (samples(&s), samples(&o));
+    let (level, top) = (rms(&s), peak(&s));
+    let mut pos = 0usize;
+    for p in plans {
+        let before = pos..pos + p.padding_before as usize;
+        pos = before.end + (p.actual.end - p.actual.start) as usize;
+        let after = pos..pos + p.padding_after as usize;
+        pos = after.end;
+        let frames = |r: &Range<usize>| &o[r.start * channels..r.end * channels];
+        if !before.is_empty() {
+            assert!(
+                peak(frames(&before)) <= top,
+                "{name}: encoder delay at output samples {before:?} louder than the source"
+            );
+        }
+        let quiet = (before.start + JOIN_WINDOW).min(before.end)..before.end;
+        for r in [quiet, after].iter().filter(|r| !r.is_empty()) {
+            let db = 20.0 * (level / rms(frames(r))).log10();
+            assert!(
+                db >= PADDING_QUIET_DB,
+                "{name}: padding at output samples {r:?} only {db:.1} dB below the source"
+            );
+        }
+    }
+    let _ = std::fs::remove_file(sp);
+    let _ = std::fs::remove_file(op);
+}
+
 fn ffmpeg(path: &Path) -> Option<Vec<u8>> {
     ffmpeg_decode(path, "f32le")
 }
 
-/// All oracles.
+/// All oracles, and what padding played at a join sounds like.
 fn check(name: &str, src: &[u8], out: &[u8], plans: &[CutPlan]) -> Mp3File {
     let o = assert_nothing_reencoded(src, out, plans);
     assert_decodes_like_source(name, ffmpeg, 0.0, src, out, plans);
     assert_decodes_like_source(name, mpg123_decode, MPG123_TOLERANCE, src, out, plans);
+    assert_padding_is_quiet(name, src, out, plans);
     o
 }
 
