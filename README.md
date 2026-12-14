@@ -6,8 +6,6 @@ A lossless audio cutter in Rust: delete parts of a recording, join the rest
 or split it into tracks, without ever re-encoding lossy audio.
 
 Status: version 1.4. WAV, AIFF, FLAC, Ogg (Vorbis, Opus, Speex), MP3,
-MP4/M4A/3GP/MOV (AAC, ALAC, Opus, AMR, PCM), raw AAC (ADTS), AC-3 and Matroska/WebM (Opus, with VP8, VP9, AV1, H.264 or HEVC video) cutting work from the command
-Status: version 1.3. WAV, AIFF, FLAC, Ogg (Vorbis, Opus, Speex), MP3,
 MP4/M4A/3GP/MOV (AAC, ALAC, Opus, AMR, PCM), raw AAC (ADTS), AC-3, E-AC-3 and Matroska/WebM (Opus, with VP8, VP9, AV1, H.264 or HEVC video) cutting work from the command
 line and in the wxWidgets GUI (waveform, zoom, select, delete, split into
 tracks, undo, export, playback of the result, scrubbing, playback speed, a
@@ -16,7 +14,8 @@ their picture without re-encoding it, with a video preview and a strip of
 keyframe pictures. Since 1.2 `pip install losslessaudiocut` brings the
 command line tool and a Python API. Since 1.3 a video cut can also be
 exported as sound alone, and the libraries on crates.io are LGPL. Since
-1.4 joins in H.264 videos can be made exact to the frame (opt-in). See
+1.4 joins in H.264 videos can be made exact to the frame (opt-in), and
+raw E-AC-3 (Dolby Digital Plus) is cut like AC-3. See
 [`docs/architecture.md`](docs/architecture.md) for the design.
 
 ## Install
