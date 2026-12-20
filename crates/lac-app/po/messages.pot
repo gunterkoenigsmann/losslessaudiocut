@@ -7,184 +7,192 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-#: crates/lac-app/src/context_menu.rs:221
-#: crates/lac-app/src/context_menu.rs:476
+#: crates/lac-app/src/context_menu.rs:229
+#: crates/lac-app/src/context_menu.rs:485
 msgid "{label} ({seconds} s)"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:241
+#: crates/lac-app/src/context_menu.rs:249
 msgid "New track from selection"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:244
+#: crates/lac-app/src/context_menu.rs:252
 msgid "Fit track {n} to selection"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:254
+#: crates/lac-app/src/context_menu.rs:262
 msgid "Track {n} starts at selection start"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:259
+#: crates/lac-app/src/context_menu.rs:267
 msgid "Track {n} starts at selection end"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:264
+#: crates/lac-app/src/context_menu.rs:272
 msgid "Track {n} ends at selection start"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:269
+#: crates/lac-app/src/context_menu.rs:277
 msgid "Track {n} ends at selection end"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:271
+#: crates/lac-app/src/context_menu.rs:279
 msgid "Play selection start"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:272
+#: crates/lac-app/src/context_menu.rs:280
 msgid "Play selection end"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:276
+#: crates/lac-app/src/context_menu.rs:284
 msgid "Fine-tune selection to detected cuts ({start}–{end})"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:279
+#: crates/lac-app/src/context_menu.rs:287
 msgid "Fine-tune selection to detected cuts (none nearby)"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:285
+#: crates/lac-app/src/context_menu.rs:293
 msgid "Export selection as…"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:290
+#: crates/lac-app/src/context_menu.rs:298
 msgid "Delete selection"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:295
+#: crates/lac-app/src/context_menu.rs:303
 msgid "Restore selection"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:321
+#: crates/lac-app/src/context_menu.rs:329
 msgid "Split at playback position {at}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:325
+#: crates/lac-app/src/context_menu.rs:333
 msgid "Selection starts at playback position {at}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:330
+#: crates/lac-app/src/context_menu.rs:338
 msgid "Selection ends at playback position {at}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:343
+#: crates/lac-app/src/context_menu.rs:351
 msgid "Split here ({at})"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:345
+#: crates/lac-app/src/context_menu.rs:353
 msgid "Play from here"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:372
+#: crates/lac-app/src/context_menu.rs:380
 msgid "Merge tracks {first} and {last}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:376
+#: crates/lac-app/src/context_menu.rs:384
 msgid "Merge tracks {first} to {last}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:493
+#: crates/lac-app/src/context_menu.rs:502
 msgid "Zoom to track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:497
+#: crates/lac-app/src/context_menu.rs:506
 msgid "Play start of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:498
+#: crates/lac-app/src/context_menu.rs:507
 msgid "Play end of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:503
+#: crates/lac-app/src/context_menu.rs:512
 msgid "Cursor to start of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:505
+#: crates/lac-app/src/context_menu.rs:514
 msgid "Cursor to end of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:519
+#: crates/lac-app/src/context_menu.rs:528
 msgid "Selection start to start of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:523
+#: crates/lac-app/src/context_menu.rs:532
 msgid "Selection start to end of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:527
+#: crates/lac-app/src/context_menu.rs:536
 msgid "Selection end to start of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:531
+#: crates/lac-app/src/context_menu.rs:540
 msgid "Selection end to end of track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:546
+#: crates/lac-app/src/context_menu.rs:558
+msgid "Move track {n} up"
+msgstr ""
+
+#: crates/lac-app/src/context_menu.rs:566
+msgid "Move track {n} down"
+msgstr ""
+
+#: crates/lac-app/src/context_menu.rs:576
 msgid "Join track {n} with the previous one"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:551
+#: crates/lac-app/src/context_menu.rs:581
 msgid "Delete track {n}"
 msgstr ""
 
-#: crates/lac-app/src/context_menu.rs:556
+#: crates/lac-app/src/context_menu.rs:586
 msgid "Restore track {n}"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:819
+#: crates/lac-app/src/editor.rs:947
 msgid "track {n} of {count}"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:828
+#: crates/lac-app/src/editor.rs:956
 msgid "keeping {kept} of {total}"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:843
+#: crates/lac-app/src/editor.rs:971
 msgid "selected {start} .. {end} ({length})"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:869
+#: crates/lac-app/src/editor.rs:997
 msgid "exported {n} part, {length}"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:871
+#: crates/lac-app/src/editor.rs:999
 msgid "exported {n} parts, {length}"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:878
+#: crates/lac-app/src/editor.rs:1006
 msgid ", all cuts exact"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:881
+#: crates/lac-app/src/editor.rs:1009
 msgid "; cuts at packet boundaries add {added}"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:887
+#: crates/lac-app/src/editor.rs:1015
 msgid "; codec padding at joins adds {padding}"
 msgstr ""
 
-#: crates/lac-app/src/editor.rs:893
+#: crates/lac-app/src/editor.rs:1021
 msgid "; cuts at packet boundaries add {added}, codec padding {padding}"
 msgstr ""
 
-#: crates/lac-app/src/export_job.rs:250
+#: crates/lac-app/src/export_job.rs:311
 msgid "{file} failed: {e}"
 msgstr ""
 
-#: crates/lac-app/src/export_job.rs:258
+#: crates/lac-app/src/export_job.rs:319
 msgid "{n} files: {report}"
 msgstr ""
 
-#: crates/lac-app/src/export_job.rs:273
+#: crates/lac-app/src/export_job.rs:334
 msgid ". Note: {note}"
 msgstr ""
 
@@ -201,128 +209,148 @@ msgid "AC-3 audio"
 msgstr ""
 
 #: crates/lac-app/src/file_types.rs:67
+msgid "E-AC-3 audio"
+msgstr ""
+
+#: crates/lac-app/src/file_types.rs:75
 msgid "AAC audio (ADTS)"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:76
+#: crates/lac-app/src/file_types.rs:84
 msgid "Ogg Vorbis audio"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:83
+#: crates/lac-app/src/file_types.rs:91
 msgid "Opus audio"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:90
+#: crates/lac-app/src/file_types.rs:98
 msgid "Speex audio"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:97
+#: crates/lac-app/src/file_types.rs:105
 msgid "FLAC audio"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:105
+#: crates/lac-app/src/file_types.rs:113
 msgid "WAV audio"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:112
+#: crates/lac-app/src/file_types.rs:120
 msgid "AIFF audio"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:121
+#: crates/lac-app/src/file_types.rs:129
 msgid "Matroska audio"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:128
-msgid "WebM audio"
-msgstr ""
-
-#: crates/lac-app/src/file_types.rs:135
-msgid "Matroska video (audio track only)"
+#: crates/lac-app/src/file_types.rs:136
+msgid "WebM audio or video"
 msgstr ""
 
 #: crates/lac-app/src/file_types.rs:143
-msgid "MP4 video (audio track only)"
+msgid "Matroska video"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:187
-msgid "Audio files and projects"
+#: crates/lac-app/src/file_types.rs:151
+msgid "MP4 video"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:193
-#: crates/lac-gui/src/main.rs:1968
+#: crates/lac-app/src/file_types.rs:159
+msgid "QuickTime video"
+msgstr ""
+
+#: crates/lac-app/src/file_types.rs:168
+msgid "3GPP video or voice recording"
+msgstr ""
+
+#: crates/lac-app/src/file_types.rs:213
+msgid "Audio and video files and projects"
+msgstr ""
+
+#: crates/lac-app/src/file_types.rs:219
+#: crates/lac-gui/src/main.rs:2466
 msgid "losslessaudiocut projects"
 msgstr ""
 
-#: crates/lac-app/src/file_types.rs:194
+#: crates/lac-app/src/file_types.rs:220
 msgid "All files"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:63
+#: crates/lac-app/src/hover.rs:65
 msgid "Time ruler: {time} under the pointer (View > Time ruler hides it)"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:76
+#: crates/lac-app/src/hover.rs:71
+msgid "Pictures at the video's keyframes: {time} under the pointer"
+msgstr ""
+
+#: crates/lac-app/src/hover.rs:84
 msgid "Track {n}{name} starts at {time}; drag to move it"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:87
+#: crates/lac-app/src/hover.rs:95
 msgid "Selection start {time}; Shift+click moves the nearer edge"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:93
+#: crates/lac-app/src/hover.rs:101
 msgid "Selection end {time}; Shift+click moves the nearer edge"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:99
+#: crates/lac-app/src/hover.rs:107
 msgid "Playback position {time}"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:103
+#: crates/lac-app/src/hover.rs:111
 msgid "Cursor {time}: playback starts here (Space)"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:111
+#: crates/lac-app/src/hover.rs:119
 msgid "Suggested track start {time} (Edit > Split at suggested track starts)"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:119
+#: crates/lac-app/src/hover.rs:127
 msgid "silence"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:120
+#: crates/lac-app/src/hover.rs:128
 msgid "noise only"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:123
+#: crates/lac-app/src/hover.rs:131
 msgid "Suggested pause ({kind}, {level} dBFS) {start}–{end}, {length} long (Edit > Delete suggested pauses)"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:135
+#: crates/lac-app/src/hover.rs:143
 msgid "Deleted {start}–{end}; not exported (select it and Edit > Restore selection to keep it)"
 msgstr ""
 
-#: crates/lac-app/src/hover.rs:148
+#: crates/lac-app/src/hover.rs:156
 msgid "Selection {start}–{end}, {length} long"
 msgstr ""
 
-#: crates/lac-app/src/layout.rs:68
+#: crates/lac-app/src/layout.rs:73
 msgid "Toolbar"
 msgstr ""
 
-#: crates/lac-app/src/layout.rs:69
+#: crates/lac-app/src/layout.rs:74
 msgid "Selection and clock"
 msgstr ""
 
-#: crates/lac-app/src/layout.rs:70
+#: crates/lac-app/src/layout.rs:75
 msgid "Track list"
 msgstr ""
 
-#: crates/lac-app/src/layout.rs:71
+#: crates/lac-app/src/layout.rs:76
 msgid "Minimap"
 msgstr ""
 
-#: crates/lac-app/src/layout.rs:72
+#: crates/lac-app/src/layout.rs:77
 msgid "Log"
+msgstr ""
+
+#: crates/lac-app/src/layout.rs:78
+msgid "Video"
 msgstr ""
 
 #: crates/lac-app/src/perspective.rs:50
@@ -349,6 +377,18 @@ msgstr ""
 msgid "&From the selection end"
 msgstr ""
 
+#: crates/lac-app/src/session.rs:380
+msgid "the joins were moved to keyframes instead of re-encoding the pictures there: {reason}"
+msgstr ""
+
+#: crates/lac-app/src/session.rs:411
+msgid "{ms} ms of picture around the joins were re-encoded"
+msgstr ""
+
+#: crates/lac-app/src/session.rs:467
+msgid "only H.264 video in MP4, QuickTime or 3GPP can be re-encoded at joins, not {codec} in {format}"
+msgstr ""
+
 #: crates/lac-app/src/theme.rs:48
 msgid "Like the system"
 msgstr ""
@@ -361,619 +401,775 @@ msgstr ""
 msgid "Dark"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:140
+#: crates/lac-gui/src/main.rs:188
 msgid "Open an audio file (Ctrl+O)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:145
+#: crates/lac-gui/src/main.rs:193
 msgid "Export the kept parts (Ctrl+E)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:151
+#: crates/lac-gui/src/main.rs:199
 msgid "Undo (Ctrl+Z)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:156
+#: crates/lac-gui/src/main.rs:204
 msgid "Redo (Ctrl+Y)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:162
+#: crates/lac-gui/src/main.rs:210
 msgid "Delete the selection (Del)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:167
+#: crates/lac-gui/src/main.rs:215
 msgid "Restore deleted parts in the selection (Ctrl+R)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:172
+#: crates/lac-gui/src/main.rs:220
 msgid "Start a new track here (Ctrl+K)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:178
+#: crates/lac-gui/src/main.rs:226
 msgid "Cursor to the start (Home)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:183
+#: crates/lac-gui/src/main.rs:231
 msgid "Play or stop (Space)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:188
+#: crates/lac-gui/src/main.rs:236
 msgid "Play the first 3 seconds of the track (Ctrl+Shift+B)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:193
+#: crates/lac-gui/src/main.rs:241
 msgid "Play the last 3 seconds of the track (Ctrl+Shift+E)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:196
+#: crates/lac-gui/src/main.rs:244
 msgid "Playback speed (Ctrl+Up, Ctrl+Down; Ctrl+Shift+N for normal)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:202
+#: crates/lac-gui/src/main.rs:250
 msgid "Zoom in (Ctrl++)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:207
+#: crates/lac-gui/src/main.rs:255
 msgid "Zoom out (Ctrl+-)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:212
+#: crates/lac-gui/src/main.rs:260
 msgid "Show the whole file (Ctrl+0)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:458
+#: crates/lac-gui/src/main.rs:580
+msgid "discarded the kept edits"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:587
+msgid "restored the edits kept after the program ended unexpectedly"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:620
+msgid "cannot keep a recovery copy of the edits in {dir}: {e}"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:648
 msgid "; the recording's length changed since the project was saved, check the edits"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:494
+#: crates/lac-gui/src/main.rs:684
 msgid "; {n} chained streams, offered as track starts (Edit > Split at suggested track starts)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:498
+#: crates/lac-gui/src/main.rs:688
 msgid "; {n} chained streams, not offered as track starts (Edit > Settings > Detection)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:536
-#: crates/lac-gui/src/main.rs:554
-#: crates/lac-gui/src/main.rs:573
-#: crates/lac-gui/src/main.rs:942
-#: crates/lac-gui/src/main.rs:959
-#: crates/lac-gui/src/main.rs:1711
-#: crates/lac-gui/src/main.rs:1843
-#: crates/lac-gui/src/main.rs:1947
-#: crates/lac-gui/src/main.rs:2060
-#: crates/lac-gui/src/main.rs:2147
-#: crates/lac-gui/src/main.rs:2234
-#: crates/lac-gui/src/main.rs:2409
-#: crates/lac-gui/src/main.rs:2819
+#: crates/lac-gui/src/main.rs:726
+#: crates/lac-gui/src/main.rs:744
+#: crates/lac-gui/src/main.rs:763
+#: crates/lac-gui/src/main.rs:1233
+#: crates/lac-gui/src/main.rs:1250
+#: crates/lac-gui/src/main.rs:2128
+#: crates/lac-gui/src/main.rs:2276
+#: crates/lac-gui/src/main.rs:2445
+#: crates/lac-gui/src/main.rs:2562
+#: crates/lac-gui/src/main.rs:2676
+#: crates/lac-gui/src/main.rs:2772
+#: crates/lac-gui/src/main.rs:3021
+#: crates/lac-gui/src/main.rs:3047
+#: crates/lac-gui/src/main.rs:3079
+#: crates/lac-gui/src/main.rs:3485
 msgid "open a file first"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:540
+#: crates/lac-gui/src/main.rs:730
 msgid "everything is deleted; nothing to play"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:564
+#: crates/lac-gui/src/main.rs:754
 msgid "all of it is deleted; nothing to play"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:583
+#: crates/lac-gui/src/main.rs:773
 msgid "cannot play: {e}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:605
+#: crates/lac-gui/src/main.rs:795
 msgid " (pitch kept)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:606
+#: crates/lac-gui/src/main.rs:796
 msgid " (pitch follows the speed)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:609
+#: crates/lac-gui/src/main.rs:799
 msgid "speed {speed}{how}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:779
+#: crates/lac-gui/src/main.rs:978
 msgid "{speed}cursor {pos}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:884
+#: crates/lac-gui/src/main.rs:1103
+msgid "this file has no video"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1112
+msgid "no later video frame"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1114
+msgid "no earlier video frame"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1175
 msgid "found {pauses} pause(s), {starts} track start(s) (Edit menu)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:929
+#: crates/lac-gui/src/main.rs:1220
 msgid "could not look for pauses and track starts: {e}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:949
+#: crates/lac-gui/src/main.rs:1240
 msgid "no suggestions: {err}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:951
+#: crates/lac-gui/src/main.rs:1242
 #, no-c-format
 msgid "still looking for pauses and track starts ({percent} %)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:963
+#: crates/lac-gui/src/main.rs:1254
 msgid "no new track starts suggested"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:965
+#: crates/lac-gui/src/main.rs:1256
 msgid "added {n} track start(s); Ctrl+Z takes them back"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:971
-#: crates/lac-gui/src/main.rs:985
+#: crates/lac-gui/src/main.rs:1262
+#: crates/lac-gui/src/main.rs:1276
 msgid "no suggested pauses left to delete"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:973
+#: crates/lac-gui/src/main.rs:1264
 msgid "deleted {length} of pauses; Ctrl+Z takes them back"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:977
+#: crates/lac-gui/src/main.rs:1268
 msgid "{n} samples"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1023
+#: crates/lac-gui/src/main.rs:1315
 #, no-c-format
 msgid "{name}: reading… {percent} %"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1032
+#: crates/lac-gui/src/main.rs:1324
 msgid "{name} (waveform from cache){note}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1204
+#: crates/lac-gui/src/main.rs:1509
 msgid "only one file at a time; opening the first"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1276
+#: crates/lac-gui/src/main.rs:1615
 msgid "&Open…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1277
+#: crates/lac-gui/src/main.rs:1616
 msgid "Open an audio file or a project"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1281
+#: crates/lac-gui/src/main.rs:1620
 msgid "Save &project"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1282
+#: crates/lac-gui/src/main.rs:1621
 msgid "Save the edits, tracks and tags to continue later"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1286
+#: crates/lac-gui/src/main.rs:1625
 msgid "Save project &as…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1287
+#: crates/lac-gui/src/main.rs:1626
 msgid "Save the edits, tracks and tags in a new project file"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1292
+#: crates/lac-gui/src/main.rs:1631
 msgid "&Export…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1293
+#: crates/lac-gui/src/main.rs:1632
 msgid "Write the kept parts to a new file, without re-encoding"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1297
+#: crates/lac-gui/src/main.rs:1636
 msgid "Export &selection…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1298
+#: crates/lac-gui/src/main.rs:1637
 msgid "Write what is kept of the selection to a new file, without re-encoding"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1303
+#: crates/lac-gui/src/main.rs:1641
+msgid "Export &audio only…"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1642
+msgid "Write the sound of the kept parts of a video to a new file, without the pictures and without re-encoding"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1647
 msgid "&Clear waveform cache"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1304
+#: crates/lac-gui/src/main.rs:1648
 msgid "Delete the stored waveforms; files are decoded again when opened"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1309
+#: crates/lac-gui/src/main.rs:1653
 msgid "&Quit"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1310
+#: crates/lac-gui/src/main.rs:1654
 msgid "Quit losslessaudiocut"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1317
+#: crates/lac-gui/src/main.rs:1661
 msgid "Open &recent"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1318
+#: crates/lac-gui/src/main.rs:1662
 msgid "Open one of the recently opened files"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1323
+#: crates/lac-gui/src/main.rs:1669
+msgid "E&xact video joins"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1670
+msgid "Re-encode the pictures between each join of a video and the next keyframe, so the video continues exactly where asked; the rest and all of the sound are copied"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1676
 msgid "&Undo"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1324
+#: crates/lac-gui/src/main.rs:1677
 msgid "Undo the last delete or restore"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1328
+#: crates/lac-gui/src/main.rs:1681
 msgid "&Redo"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1329
+#: crates/lac-gui/src/main.rs:1682
 msgid "Redo what was undone"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1334
+#: crates/lac-gui/src/main.rs:1687
 msgid "&Delete selection"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1335
+#: crates/lac-gui/src/main.rs:1688
 msgid "Leave the selection out of the export"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1339
+#: crates/lac-gui/src/main.rs:1692
 msgid "Re&store selection"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1340
+#: crates/lac-gui/src/main.rs:1693
 msgid "Take deleted parts inside the selection back in"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1345
+#: crates/lac-gui/src/main.rs:1698
 msgid "S&plit track here"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1346
+#: crates/lac-gui/src/main.rs:1699
 msgid "Start a new track at the cursor or the selection start"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1350
+#: crates/lac-gui/src/main.rs:1703
 msgid "&Join with previous track"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1351
+#: crates/lac-gui/src/main.rs:1704
 msgid "Remove the split at the start of the track under the cursor"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1355
+#: crates/lac-gui/src/main.rs:1708
 msgid "Re&name track…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1356
+#: crates/lac-gui/src/main.rs:1709
 msgid "Name the track under the cursor"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1360
-msgid "Use for all trac&ks"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1361
-msgid "Give every track the value of the selected cell of the track list"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1366
-msgid "Split at suggested &track starts"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1367
-msgid "Start new tracks where the analysis found pauses or changes of sound"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1371
-msgid "Delete suggested &pauses"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1372
-msgid "Delete the silent and noise-only stretches the analysis found"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1376
-msgid "Se&ttings…"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1377
-msgid "What the analysis suggests and how the waveform is coloured"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1382
-msgid "Select &all"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1383
-msgid "Select the whole file"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1387
-msgid "Select &none"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1388
-msgid "Clear the selection"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1394
-msgid "&Play/Stop"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1395
-msgid "Play the kept parts from the selection or the cursor, or stop"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1399
-msgid "Cursor to &start"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1400
-msgid "Put the cursor at the beginning"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1404
-msgid "Play track &beginning"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1405
-msgid "Play the first 3 seconds of the track at the cursor or selection"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1409
-msgid "Play track &end"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1410
-msgid "Play the last 3 seconds of the track at the cursor or selection"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1415
-msgid "&Faster"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1416
-msgid "Play faster (up to 3×)"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1420
-msgid "S&lower"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1421
-msgid "Play slower (down to 0.5×)"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1425
-msgid "&Normal speed"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1426
-msgid "Play at normal speed"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1430
-msgid "&Keep pitch"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1431
-msgid "At other speeds keep the pitch; else it changes like a tape played faster"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1435
-msgid "S&crub while selecting"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1436
-msgid "Play the edge of the selection while dragging it"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1442
-msgid "Zoom &in"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1443
-msgid "Show less time, more detail"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1447
-msgid "Zoom &out"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1448
-msgid "Show more time"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1452
-msgid "Zoom to &fit"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1453
-msgid "Show the whole file"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1459
-msgid "&Perspective"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1460
-msgid "Views of the selection's edges in context"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1464
-msgid "Time &ruler"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1465
-msgid "Show the time scale along the bottom of the waveform"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1478
-msgid "&File"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1479
-msgid "&Edit"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1480
-msgid "&Play"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1481
-msgid "&View"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1507
-msgid "Zoom to this part, with {seconds} s around the selection's edges"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1538
-msgid "Open an audio file"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1587
-msgid "waveform cache cleared ({n} entries)"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1588
-msgid "could not clear the waveform cache: {e}"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1589
-msgid "there is no waveform cache on this system"
+#: crates/lac-gui/src/main.rs:1713
+msgid "Move track &up"
 msgstr ""
 
 #: crates/lac-gui/src/main.rs:1714
-msgid "nothing to undo"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1715
-msgid "nothing to redo"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1716
-msgid "select a part with the mouse first"
-msgstr ""
-
-#: crates/lac-gui/src/main.rs:1717
-msgid "the selection is deleted already"
+msgid "Give the track under the cursor the place before it in the track list and the export"
 msgstr ""
 
 #: crates/lac-gui/src/main.rs:1718
-msgid "select a deleted part first"
+msgid "Move track do&wn"
 msgstr ""
 
 #: crates/lac-gui/src/main.rs:1719
+msgid "Give the track under the cursor the place after it in the track list and the export"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1723
+msgid "Use for all trac&ks"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1724
+msgid "Give every track the value of the selected cell of the track list"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1728
+msgid "&Copy tags"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1729
+msgid "Copy the selected cells of the track list"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1733
+msgid "Paste ta&gs"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1734
+msgid "Paste copied tags into the same fields of the selected tracks"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1739
+msgid "Split at suggested &track starts"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1740
+msgid "Start new tracks where the analysis found pauses or changes of sound"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1744
+msgid "Delete suggested &pauses"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1745
+msgid "Delete the silent and noise-only stretches the analysis found"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1749
+msgid "Se&ttings…"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1750
+msgid "What the analysis suggests and how the waveform is coloured"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1755
+msgid "Select &all"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1756
+msgid "Select the whole file"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1760
+msgid "Select &none"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1761
+msgid "Clear the selection"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1767
+msgid "&Play/Stop"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1768
+msgid "Play the kept parts from the selection or the cursor, or stop"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1772
+msgid "Cursor to &start"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1773
+msgid "Put the cursor at the beginning"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1777
+msgid "Previous &video frame"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1778
+msgid "Move the cursor to the start of the video frame at it, or of the one before"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1782
+msgid "&Next video frame"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1783
+msgid "Move the cursor to the start of the next video frame"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1787
+msgid "Play track &beginning"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1788
+msgid "Play the first 3 seconds of the track at the cursor or selection"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1792
+msgid "Play track &end"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1793
+msgid "Play the last 3 seconds of the track at the cursor or selection"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1798
+msgid "&Faster"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1799
+msgid "Play faster (up to 3×)"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1803
+msgid "S&lower"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1804
+msgid "Play slower (down to 0.5×)"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1808
+msgid "&Normal speed"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1809
+msgid "Play at normal speed"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1813
+msgid "&Keep pitch"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1814
+msgid "At other speeds keep the pitch; else it changes like a tape played faster"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1818
+msgid "S&crub while selecting"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1819
+msgid "Play the edge of the selection while dragging it"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1823
+msgid "Control s&urface (Mackie Control)"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1824
+msgid "Let a MIDI controller in Mackie Control mode play, stop, move the cursor and split"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1830
+msgid "Zoom &in"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1831
+msgid "Show less time, more detail"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1835
+msgid "Zoom &out"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1836
+msgid "Show more time"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1840
+msgid "Zoom to &fit"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1841
+msgid "Show the whole file"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1847
+msgid "&Perspective"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1848
+msgid "Views of the selection's edges in context"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1852
+msgid "Time &ruler"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1853
+msgid "Show the time scale along the bottom of the waveform"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1866
+msgid "&File"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1867
+msgid "&Edit"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1868
+msgid "&Play"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1869
+msgid "&View"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1897
+msgid "Zoom to this part, with {seconds} s around the selection's edges"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1928
+msgid "Open an audio file"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1984
+msgid "waveform cache cleared ({n} entries)"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1985
+msgid "could not clear the waveform cache: {e}"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:1986
+msgid "there is no waveform cache on this system"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2131
+msgid "nothing to undo"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2132
+msgid "nothing to redo"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2133
+msgid "select a part with the mouse first"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2134
+msgid "the selection is deleted already"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2135
+msgid "select a deleted part first"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2136
 msgid "nothing in the selection is deleted"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1730
+#: crates/lac-gui/src/main.rs:2147
 msgid "click where the new track should start"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1732
+#: crates/lac-gui/src/main.rs:2149
 msgid "the first track has no track before it"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1882
+#: crates/lac-gui/src/main.rs:2163
+msgid "the track is first in the list already"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2164
+msgid "the track is last in the list already"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2315
 msgid "{name} has edits that are neither exported nor saved yet. Discard them?"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1885
+#: crates/lac-gui/src/main.rs:2318
 msgid "Discard edits?"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1910
+#: crates/lac-gui/src/main.rs:2343
 msgid "cannot open {file}: {e}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1929
+#: crates/lac-gui/src/main.rs:2362
 msgid "reading…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:1963
+#: crates/lac-gui/src/main.rs:2384
+msgid "Edits of {name} that were neither exported nor saved were kept when losslessaudiocut last ended unexpectedly. Restore them? (No discards them.)"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2388
+#: crates/lac-gui/src/main.rs:2419
+msgid "Restore edits?"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2415
+msgid "losslessaudiocut ended unexpectedly last time. Edits of {file} that were neither exported nor saved were kept. Open it and restore them? (No discards them.)"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2461
 msgid "Save the project"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2002
+#: crates/lac-gui/src/main.rs:2500
 msgid "saved {file}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2008
+#: crates/lac-gui/src/main.rs:2506
 msgid "cannot save {file}: {e}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2030
+#: crates/lac-gui/src/main.rs:2528
 msgid "{file} no longer exists; removed it from the list"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2054
-#: crates/lac-gui/src/main.rs:2141
+#: crates/lac-gui/src/main.rs:2556
+#: crates/lac-gui/src/main.rs:2670
 msgid "an export is still running"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2069
+#: crates/lac-gui/src/main.rs:2576
+msgid "this file has no video; File > Export writes its sound"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2589
+msgid "Export the sound of the kept parts"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:2593
 msgid "Export the kept parts"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2089
+#: crates/lac-gui/src/main.rs:2617
 msgid "Export the tracks into this folder"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2105
+#: crates/lac-gui/src/main.rs:2634
 msgid "{existing} of the {count} track files exist already in {folder}. Replace them?"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2112
+#: crates/lac-gui/src/main.rs:2641
 msgid "Replace files?"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2127
+#: crates/lac-gui/src/main.rs:2656
 msgid "everything is deleted; nothing to export"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2153
+#: crates/lac-gui/src/main.rs:2682
 msgid "select something to export first"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2160
+#: crates/lac-gui/src/main.rs:2689
 msgid "the selection is deleted entirely; nothing to export"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2166
+#: crates/lac-gui/src/main.rs:2695
 msgid "Export the selection"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2210
+#: crates/lac-gui/src/main.rs:2748
 msgid "exporting to {file}…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2213
+#: crates/lac-gui/src/main.rs:2751
 msgid "exporting {n} tracks…"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2218
+#: crates/lac-gui/src/main.rs:2756
 msgid " (track {tracks} deleted entirely, no file)"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2241
+#: crates/lac-gui/src/main.rs:2779
 msgid "Name of track {n} (also used in its file name):"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2244
+#: crates/lac-gui/src/main.rs:2782
 msgid "Rename track"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2414
+#: crates/lac-gui/src/main.rs:3026
 msgid "{field} of every track: {text}"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2420
+#: crates/lac-gui/src/main.rs:3032
+#: crates/lac-gui/src/main.rs:3064
 msgid "select a tag in the track list first"
 msgstr ""
 
-#: crates/lac-gui/src/main.rs:2446
+#: crates/lac-gui/src/main.rs:3054
+msgid "copied {cells} tag(s) of {tracks} track(s)"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:3063
+msgid "could not use the clipboard"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:3084
+msgid "the tracks have these tags already"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:3086
+msgid "pasted tags into {n} track(s); Ctrl+Z takes them back"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:3089
+msgid "the clipboard holds nothing to paste"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:3090
+msgid "select the tracks to paste into first"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:3092
+msgid "nothing pasted: {field}: {error}"
+msgstr ""
+
+#: crates/lac-gui/src/main.rs:3120
 msgid "finishing the export…"
 msgstr ""
 
@@ -997,55 +1193,63 @@ msgstr ""
 msgid "&Track list"
 msgstr ""
 
-#: crates/lac-gui/src/panes.rs:64
-msgid "Show the buttons for the most used commands"
+#: crates/lac-gui/src/panes.rs:58
+msgid "&Video"
 msgstr ""
 
 #: crates/lac-gui/src/panes.rs:65
-msgid "Show the selection's start, end and length, and the play clock"
+msgid "Show the buttons for the most used commands"
 msgstr ""
 
 #: crates/lac-gui/src/panes.rs:66
-msgid "Show the whole recording, with the part in the window framed"
+msgid "Show the selection's start, end and length, and the play clock"
 msgstr ""
 
 #: crates/lac-gui/src/panes.rs:67
-msgid "Show every message of the status bar, with the time"
+msgid "Show the whole recording, with the part in the window framed"
 msgstr ""
 
 #: crates/lac-gui/src/panes.rs:68
+msgid "Show every message of the status bar, with the time"
+msgstr ""
+
+#: crates/lac-gui/src/panes.rs:69
 msgid "Show the tracks and their tags"
 msgstr ""
 
-#: crates/lac-gui/src/position_bar.rs:53
+#: crates/lac-gui/src/panes.rs:70
+msgid "Show the video's picture at the cursor or while playing"
+msgstr ""
+
+#: crates/lac-gui/src/position_bar.rs:54
 #: crates/lac-gui/src/track_list.rs:41
 msgid "Start"
 msgstr ""
 
-#: crates/lac-gui/src/position_bar.rs:54
+#: crates/lac-gui/src/position_bar.rs:55
 msgid "Selection start; type a time (s, m:ss, h:mm:ss or @frames) and press Enter"
 msgstr ""
 
-#: crates/lac-gui/src/position_bar.rs:58
+#: crates/lac-gui/src/position_bar.rs:59
 #: crates/lac-gui/src/track_list.rs:42
 msgid "End"
 msgstr ""
 
-#: crates/lac-gui/src/position_bar.rs:59
+#: crates/lac-gui/src/position_bar.rs:60
 msgid "Selection end; type a time and press Enter to select up to there"
 msgstr ""
 
-#: crates/lac-gui/src/position_bar.rs:63
+#: crates/lac-gui/src/position_bar.rs:64
 #: crates/lac-gui/src/track_list.rs:43
 msgid "Length"
 msgstr ""
 
-#: crates/lac-gui/src/position_bar.rs:64
+#: crates/lac-gui/src/position_bar.rs:65
 msgid "Selection length; type a time and press Enter to change the end"
 msgstr ""
 
-#: crates/lac-gui/src/position_bar.rs:84
-msgid "Where playback is, or where it starts (source time)"
+#: crates/lac-gui/src/position_bar.rs:93
+msgid "Where playback is, or where it starts (source time); type a time and press Enter to go there"
 msgstr ""
 
 #: crates/lac-gui/src/recent.rs:64
@@ -1134,6 +1338,23 @@ msgstr ""
 
 #: crates/lac-gui/src/settings.rs:347
 msgid "Selection (percent; stays ahead of the track colours)"
+msgstr ""
+
+#: crates/lac-gui/src/surface.rs:64
+#: crates/lac-gui/src/surface.rs:103
+msgid "control surface disconnected: {name}"
+msgstr ""
+
+#: crates/lac-gui/src/surface.rs:114
+msgid "control surface connected: {name}"
+msgstr ""
+
+#: crates/lac-gui/src/video_pane.rs:100
+msgid "Video: drawing pictures without {renderer} ({reason})"
+msgstr ""
+
+#: crates/lac-gui/src/video_pane.rs:108
+msgid "Video: drawing pictures with {renderer}"
 msgstr ""
 
 #: crates/lac-core (TagField::label)
